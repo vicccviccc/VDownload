@@ -1,10 +1,18 @@
-# VDownload 2.1
+# VDownload 2.2
 
 Aplicativo desktop em Python para baixar vídeos ou áudio do YouTube quando autorizado. Interface feita com Tkinter e baseada no [design do Figma](https://www.figma.com/design/IUDsW72Rh4VusCWsoogI4N?node-id=1-2).
 
-## Executar no Windows
+## Instalador experimental para Windows 10/11 x64
 
-Requer Python 3.10+, FFmpeg e Deno. Se já instalou as duas ferramentas na versão anterior, não precisa instalar novamente.
+O pacote de teste é compilado pelo [GitHub Actions](https://github.com/vicccviccc/VDownload/actions/workflows/windows-installer.yml). Em uma execução concluída com sucesso, baixe o artefato **VDownload-2.2-Windows-x64**, extraia o ZIP e execute `VDownload-Setup.exe`. O pacote inclui Python, Tkinter, yt-dlp, EJS, FFmpeg, FFprobe e Deno; não exige Python instalado nem alterações no PATH do sistema.
+
+A instalação é por usuário, sem necessidade de administrador. Há atalhos opcionais na área de trabalho e desinstalador. O pacote experimental ainda não tem assinatura digital; o Windows pode exibir um aviso do SmartScreen. Confira a origem e o SHA256 antes de executar. Não há atualização automática nesta versão; para atualizar as dependências integradas, será necessário gerar um novo instalador.
+
+A distribuição estável na aba Releases depende da validação manual de downloads reais e da revisão das licenças de redistribuição. Consulte `packaging/THIRD_PARTY.md`.
+
+## Executar a partir do código-fonte no Windows
+
+Requer Python 3.12 (recomendado), FFmpeg e Deno. Se já instalou as duas ferramentas na versão anterior, não precisa instalar novamente.
 
 ```powershell
 winget install --id Gyan.FFmpeg -e --source winget
@@ -60,7 +68,7 @@ Os dados são gravados apenas no computador: em `%LOCALAPPDATA%/VDownload` no Wi
 python -m unittest discover -s tests -v
 ```
 
-Os testes unitários não baixam vídeos reais. A interface e os downloads da versão 2.1 ainda precisam de validação manual no Windows e Linux.
+Os testes unitários não baixam vídeos reais. O fluxo Windows também testa instalação, abertura do Tkinter, ferramentas incluídas, conversão de um vídeo local e desinstalação. Downloads reais do YouTube ainda precisam de validação manual.
 
 ## Estrutura do projeto
 
@@ -68,4 +76,6 @@ Os testes unitários não baixam vídeos reais. A interface e os downloads da ve
 - `downloader.py`: validação, formatos e integração com yt-dlp.
 - `storage.py`: preferências e histórico em JSON.
 - `clipboard_watch.py`: identificação de novos links copiados.
+- `packaging/`: compilação Windows, ícone, instalador e avisos de terceiros.
+- `package_check.py`: autoteste do executável instalado.
 - `tests/`: testes unitários que não dependem do YouTube.
