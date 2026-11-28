@@ -6,6 +6,7 @@ import os
 import math
 import shutil
 import importlib.util
+import sys
 
 VIDEO_QUALITIES = ("Melhor disponível", "2160p (4K)", "1440p", "1080p", "720p", "480p", "360p")
 AUDIO_QUALITIES = ("320 kbps", "192 kbps", "128 kbps")
@@ -44,13 +45,29 @@ def youtube_url(text):
     return 'https://www.youtube.com/watch?v=' + video_id
 
 
+def bundled_tools():
+    """Executável instalado: ferramentas ao lado do programa, sem alterar o PATH global."""
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).resolve().parent / 'tools'
+    return None
+
+
+def dependency_path(name):
+    directory = bundled_tools()
+    if directory is not None:
+        candidate = directory / (name + '.exe')
+        if candidate.is_file():
+            return str(candidate)
+    return shutil.which(name)
+
+
 def missing_dependencies():
     missing = []
     if importlib.util.find_spec('yt_dlp') is None:
         missing.append('yt-dlp: python -m pip install -r requirements.txt')
-    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+    if not dependency_path('ffmpeg') or not dependency_path('ffprobe'):
         missing.append('FFmpeg e ffprobe (instale e adicione ao PATH).')
-    if not shutil.which('deno'):
+    if not dependency_path('deno'):
         missing.append('Deno (instale e adicione ao PATH).')
     return missing
 
@@ -77,6 +94,13 @@ def make_options(folder, mode, quality, progress_hook, post_hook, fps="Automáti
         'progress_hooks': [progress_hook],
         'postprocessor_hooks': [post_hook],
     }
+    directory = bundled_tools()
+    if directory is not None:
+        if all((directory / (tool + '.exe')).is_file() for tool in ('ffmpeg', 'ffprobe')):
+            opts['ffmpeg_location'] = str(directory)
+        deno = directory / 'deno.exe'
+        if deno.is_file():
+            opts['js_runtimes'] = {'deno': {'path': str(deno)}}
     if mode == 'MP3':
         if quality not in AUDIO_QUALITIES:
             raise ValueError('Qualidade de áudio inválida.')
