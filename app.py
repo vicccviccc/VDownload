@@ -103,7 +103,7 @@ class App(tk.Tk):
         brand = tk.Frame(top, bg=BG)
         brand.pack(side='left', padx=12)
         self.label(brand, 'VDownload', size=19, weight='bold').pack(anchor='w')
-        self.label(brand, 'DESKTOP / 2.1', size=9, color=MUTED).pack(anchor='w')
+        self.label(brand, 'DESKTOP / 2.2', size=9, color=MUTED).pack(anchor='w')
         self.button(top, 'Histórico', self.show_history).pack(side='right')
         tk.Frame(outer, bg=BORDER, height=1).pack(fill='x', pady=(16, 16))
         self.label(outer, 'Novo download', size=25, weight='bold').pack(anchor='w')
@@ -304,7 +304,8 @@ class App(tk.Tk):
             return
         missing = missing_dependencies()
         if missing:
-            messagebox.showerror('Dependências pendentes', '\n\n'.join(missing) + '\n\nVeja o README para instalar.')
+            hint = 'Reinstale o VDownload usando o instalador oficial.' if getattr(sys, 'frozen', False) else 'Veja o README para instalar.'
+            messagebox.showerror('Dependências pendentes', '\n\n'.join(missing) + '\n\n' + hint)
             return
         if not Path(self.folder.get()).is_dir():
             messagebox.showwarning('Pasta inválida', 'Escolha uma pasta de destino válida.')
@@ -401,4 +402,7 @@ class App(tk.Tk):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
+        from package_check import self_test
+        sys.exit(self_test(sys.argv[2]))
     App().mainloop()
