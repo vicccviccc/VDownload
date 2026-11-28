@@ -1,5 +1,7 @@
 # VDownload 2.1
 
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
+
 Aplicativo desktop em Python para baixar vídeos ou áudio do YouTube quando autorizado. Interface feita com Tkinter e baseada no [design do Figma](https://www.figma.com/design/IUDsW72Rh4VusCWsoogI4N?node-id=1-2).
 
 ## Instalação automática no Windows (BAT)
@@ -81,3 +83,9 @@ Os testes unitários não baixam vídeos reais. A interface e os downloads da ve
 - `storage.py`: preferências e histórico em JSON.
 - `clipboard_watch.py`: identificação de novos links copiados.
 - `tests/`: testes unitários que não dependem do YouTube.
+
+## Licença e uso responsável
+
+O código próprio do VDownload é disponibilizado sob a [licença MIT](LICENSE). Consulte os [avisos de terceiros](THIRD_PARTY_NOTICES.md) para informações sobre as dependências, que mantêm suas respectivas licenças.
+
+Utilize o aplicativo apenas para conteúdo cujo download seja autorizado pelo titular dos direitos ou permitido pela legislação aplicável, respeitando os termos da plataforma. O VDownload é um projeto independente, sem afiliação com o YouTube ou o Google.
