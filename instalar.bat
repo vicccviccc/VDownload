@@ -132,7 +132,7 @@ exit /b %errorlevel%
 
 :atualizar_path
 rem Le o PATH persistido apos o WinGet, sem modificar o registro.
-for /f "delims=" %%P in ('powershell.exe -NoProfile -NonInteractive -Command "[Environment]::ExpandEnvironmentVariables(([Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')))"') do set "PATH=%%P;%PATH%"
+for /f "delims=" %%P in ('powershell.exe -NoProfile -NonInteractive -Command "$p = $env:Path + ';' + [Environment]::ExpandEnvironmentVariables([Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')); $seen = @{}; $out = foreach ($item in ($p -split ';')) { if ($item -and -not $seen.ContainsKey($item)) { $seen[$item] = 1; $item } }; $out -join ';'"') do set "PATH=%%P"
 exit /b 0
 
 :verificar_dependencias
