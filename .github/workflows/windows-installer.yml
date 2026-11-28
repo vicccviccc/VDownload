@@ -1,0 +1,50 @@
+name: Instalador Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, v2.2-instalador-windows]
+    paths:
+      - '**.py'
+      - 'requirements.txt'
+      - 'packaging/**'
+      - '.github/workflows/windows-installer.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Testes unitarios
+        run: python -m unittest discover -s tests -v
+      - name: Compilar instalador
+        shell: pwsh
+        run: ./packaging/build_windows.ps1
+      - name: Testar instalacao sem Python no PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP 'VDownload installed'
+          $setup = Start-Process -FilePath (Resolve-Path build/installer/VDownload-Setup.exe) -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Instalacao falhou: $($setup.ExitCode)" }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $report = Join-Path (Resolve-Path build/installer) 'self-test.json'
+          $app = Start-Process -FilePath (Join-Path $dest 'VDownload.exe') -ArgumentList "--self-test `"$report`"" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report }
+          if ($app.ExitCode -ne 0 -or -not (Test-Path $report)) { throw "Autoteste falhou: $($app.ExitCode)" }
+          $bytes = (Get-ChildItem $dest -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          "Installed: $bytes bytes ($([math]::Round($bytes / 1MB, 2)) MiB)" | Tee-Object -FilePath build/installer/size.txt -Append
+          $uninstall = Start-Process -FilePath (Join-Path $dest 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $dest 'VDownload.exe'))) { throw 'Desinstalacao falhou' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VDownload-2.2-Windows-x64
+          path: build/installer/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
