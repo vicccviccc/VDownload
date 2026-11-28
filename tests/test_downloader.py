@@ -45,6 +45,23 @@ class DownloadTests(unittest.TestCase):
                              lambda *args: received.append(args), cancel_event=event)
         self.assertFalse(any(kind == 'done' for kind, _ in received))
 
+    def test_bundled_tools(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from downloader import dependency_path
+        with tempfile.TemporaryDirectory() as folder:
+            tools = Path(folder) / 'tools'
+            tools.mkdir()
+            for name in ('ffmpeg', 'ffprobe', 'deno'):
+                (tools / (name + '.exe')).touch()
+            with patch('downloader.bundled_tools', return_value=tools):
+                with patch('downloader.shutil.which', return_value=None):
+                    self.assertEqual(dependency_path('deno'), str(tools / 'deno.exe'))
+                    self.assertIsNone(dependency_path('other'))
+                opts = make_options(folder, 'MP4', '1080p', None, None)
+                self.assertEqual(opts['ffmpeg_location'], str(tools))
+                self.assertEqual(opts['js_runtimes'], {'deno': {'path': str(tools / 'deno.exe')}})
+
     def test_missing_dependencies(self):
         from unittest.mock import patch
         with patch('downloader.importlib.util.find_spec', return_value=None), \
