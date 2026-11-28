@@ -2,7 +2,18 @@
 
 Aplicativo desktop em Python para baixar vídeos ou áudio do YouTube quando autorizado. Interface feita com Tkinter e baseada no [design do Figma](https://www.figma.com/design/IUDsW72Rh4VusCWsoogI4N?node-id=1-2).
 
-## Executar no Windows
+## Instalação automática no Windows (BAT)
+
+1. Clique em **Code → Download ZIP** e extraia todos os arquivos em uma pasta fixa (não execute de dentro do ZIP).
+2. Clique duas vezes em `instalar.bat`. O script verifica Python 3.10+, instala Python 3.12, FFmpeg/FFprobe e Deno pelo WinGet se estiverem ausentes e instala o yt-dlp e suas bibliotecas pelo pip em `.venv`.
+3. Confirme eventuais solicitações dos instaladores oficiais. Ao concluir, o VDownload abre automaticamente.
+4. Nas próximas vezes, clique em `abrir.bat`. Para atualizar o yt-dlp, execute `instalar.bat` novamente.
+
+Os arquivos BAT são texto aberto, não executáveis empacotados. Não desativam o Defender nem alteram sua política de segurança. O script não exige administrador por padrão, mas instaladores de dependências podem solicitar elevação. Se WinGet não estiver disponível, instale o [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) ou siga os passos manuais abaixo. Caso uma ferramenta não seja localizada após a instalação, feche o terminal e execute o BAT novamente. Não mova a pasta do projeto depois de criar `.venv`; se precisar movê-la, recrie o ambiente virtual.
+
+Comandos opcionais: `instalar.bat --preparar` instala sem abrir o programa; `instalar.bat --verificar` apenas verifica as dependências, sem instalar nada.
+
+## Executar manualmente no Windows
 
 Requer Python 3.10+, FFmpeg e Deno. Se já instalou as duas ferramentas na versão anterior, não precisa instalar novamente.
 
@@ -64,6 +75,7 @@ Os testes unitários não baixam vídeos reais. A interface e os downloads da ve
 
 ## Estrutura do projeto
 
+- `instalar.bat` e `abrir.bat`: preparação e inicialização no Windows.
 - `app.py`: interface gráfica e controle dos eventos.
 - `downloader.py`: validação, formatos e integração com yt-dlp.
 - `storage.py`: preferências e histórico em JSON.
