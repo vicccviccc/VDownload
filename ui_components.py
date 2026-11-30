@@ -32,6 +32,12 @@ class ResponsivePage(QScrollArea):
         outer.addStretch(1)
         self.setWidget(self.host)
         self._last_width = -1
+        self.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if watched is self.viewport() and event.type() == QEvent.Type.Resize:
+            self.adapt()
+        return super().eventFilter(watched, event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
