@@ -1,0 +1,9 @@
+# Distribuição MSI (experimental, Windows x64)
+
+O instalador usa WiX 4.0.6 e Windows Installer. O aplicativo permanece em Python, com runtime local e bibliotecas instaladas por pip durante o build. Não usa PyInstaller, não cria serviços, não configura execução automática, não modifica o PATH persistente nem desabilita proteções. O MSI é instalado por usuário e não assinado.
+
+FFmpeg/FFprobe e Deno são externos: o primeiro início oferece instalação via WinGet somente se estiverem ausentes e com consentimento. A desinstalação remove os arquivos rastreados pelo MSI e atalhos; mantém histórico, preferências, downloads e ferramentas compartilhadas. O runtime do MSI é atualizado pelo próximo MSI, não por pip dentro da instalação. A versão BAT mantém a atualização existente.
+
+## Licenças e inventário
+
+O pacote inclui os avisos de licença do Python e os metadados e arquivos de licença distribuídos pelas bibliotecas Python. Consulte runtime-inventory.json para identificar as versões e os arquivos LICENSE/NOTICE nos diretórios .dist-info. O código próprio está sob MIT. Qt/PySide6 e Shiboken são bibliotecas separadas, substituíveis, sob os termos aplicáveis da LGPL/GPL ou licença comercial; não são incorporadas ao código próprio. O usuário pode trocar as bibliotecas compatíveis no runtime local; a reparação do MSI pode restaurar os arquivos distribuídos. Fontes correspondentes: https://www.python.org/downloads/source/ ; https://download.qt.io/official_releases/QtForPython/ ; https://download.qt.io/official_releases/qt/ ; https://code.qt.io/cgit/pyside/pyside-setup.git/ ; https://github.com/yt-dlp/yt-dlp e as fontes de cada pacote indicado no inventário. Antes de distribuir publicamente, conferir os avisos e a disponibilidade dos fontes correspondentes à compilação exata de todas as bibliotecas. O artefato inicial é destinado a teste, não a publicação pública definitiva.
