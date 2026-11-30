@@ -2,8 +2,6 @@
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
-Aplicativo desktop em Python para baixar vídeos ou áudio do YouTube quando autorizado. Interface feita com PySide6 (Qt Widgets) e baseada no [design do Figma](https://www.figma.com/design/iswbTUTfkh7CBXnqKsK35l/Sem-t%C3%ADtulo?node-id=0-1).
-
 ## Instalação automática no Windows (BAT)
 
 1. Clique em **Code → Download ZIP** e extraia todos os arquivos em uma pasta fixa (não execute de dentro do ZIP).
