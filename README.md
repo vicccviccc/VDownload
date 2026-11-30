@@ -76,6 +76,10 @@ Se ocorrer HTTP 403, atualize a biblioteca com `python -m pip install -U "yt-dlp
 
 Os dados são gravados apenas no computador: em `%LOCALAPPDATA%/VDownload` no Windows ou `~/.local/share/VDownload` no Linux (respeitando `XDG_DATA_HOME`). O diretório antigo é mantido intencionalmente para preservar histórico e preferências do VDownload. A área de transferência só é monitorada quando a opção está ativa; textos que não sejam links válidos não são guardados nem enviados. Use somente conteúdo autorizado.
 
+## Linux
+
+Use Python 3.10+, FFmpeg, FFprobe e Deno no PATH. No Ubuntu/Debian, instale também as bibliotecas gráficas necessárias ao Qt (por exemplo, `libegl1`, `libgl1`, `libxkbcommon-x11-0` e `libxcb-cursor0`). O projeto instala apenas PySide6-Essentials, suficiente para a interface, sem os módulos WebEngine ou PDF.
+
 ## Testes
 
 ```powershell
