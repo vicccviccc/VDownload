@@ -13,7 +13,7 @@ def reduced_motion():
 
 class ResponsivePage(QScrollArea):
     """Limita a área de trabalho e adapta colunas sem esticar o conteúdo."""
-    MAX_WIDTH = 1220
+    MAX_WIDTH = 1360
 
     def __init__(self, body):
         super().__init__()
@@ -31,7 +31,7 @@ class ResponsivePage(QScrollArea):
         outer.addWidget(body, 0, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         outer.addStretch(1)
         self.setWidget(self.host)
-        self._last_width = -1
+        self._last_size = None
         self.viewport().installEventFilter(self)
 
     def eventFilter(self, watched, event):
@@ -49,9 +49,13 @@ class ResponsivePage(QScrollArea):
 
     def adapt(self):
         width = max(1, min(self.MAX_WIDTH, self.viewport().width()))
-        if width == self._last_width:
+        height = self.viewport().height()
+        if (width, height) == self._last_size:
             return
-        self._last_width = width
+        self._last_size = (width, height)
+        # Espaço externo uniforme entre abas em monitores mais altos.
+        top = max(0, min(80, (height - 760) // 3))
+        self.host.layout().setContentsMargins(0, top, 0, 0)
         margin = 32 if width >= 800 else 20 if width >= 620 else 14
         self.body.layout().setContentsMargins(margin, 28, margin, 24)
         # Fixed to available logical width, not physical display pixels.
@@ -66,9 +70,10 @@ class ResponsivePage(QScrollArea):
             if len(config) == 3:
                 side = config[2]
                 side.setMinimumWidth(0)
-                side.setMaximumWidth(16777215 if vertical else 292)
+                side_width = 320 if inner >= 1000 else 292
+                side.setMaximumWidth(16777215 if vertical else side_width)
                 if not vertical:
-                    side.setMinimumWidth(292)
+                    side.setMinimumWidth(side_width)
         self.body.layout().invalidate()
         self.host.layout().invalidate()
         self.host.updateGeometry()
@@ -152,6 +157,9 @@ class ToggleSwitch(QCheckBox):
         self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._animation.valueChanged.connect(self._set_position)
         self.toggled.connect(self._animate_toggle)
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
 
     def sizeHint(self):
         return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 48, 28)

@@ -42,17 +42,17 @@ QLabel#attention { color: #f0a2b1; }
 QLabel#pink { color: #e8b4ce; }
 QPushButton { color: #f4f2fa; background: #24252e; border: 1px solid #2e303b;
  border-radius: 7px; padding: 8px 12px; min-height: 24px; font-weight: 600; }
-QPushButton:hover { background: #34313f; border-color: #bea6ff; }
+QPushButton:hover { border-color: #bea6ff; }
 QPushButton:pressed { background: #292238; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus, QCheckBox:focus { border: 1px solid #bea6ff; }
 QPushButton:disabled { color: #777784; background: #20212a; border-color: #272832; }
 QPushButton#primary { color: #15161c; background: #bea6ff; border-color: #bea6ff; }
-QPushButton#primary:hover { background: #d0c0ff; }
+QPushButton#primary:hover { border-color: #d0c0ff; }
 QPushButton#primary:pressed { background: #a58ce8; }
 QPushButton#primary:disabled { background: #605477; color: #d0c7df; border-color: #605477; }
 QPushButton#nav { background: transparent; border-color: transparent; text-align: left; color: #a6a6b8; padding: 8px 12px; }
 QPushButton#nav:checked, QPushButton#segment:checked { background: #292238; color: #bea6ff; border-color: transparent; }
-QPushButton#nav:hover, QPushButton#segment:hover { background: #292238; }
+QPushButton#nav:hover, QPushButton#segment:hover { border-color: transparent; }
 QPushButton#segment { background: #14151b; border: none; color: #a6a6b8; }
 QLineEdit, QComboBox { background: #14151b; border: 1px solid #2e303b; border-radius: 7px;
  color: #f4f2fa; min-height: 36px; padding: 0 10px; }
@@ -200,7 +200,9 @@ class App(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
         side, nav = panel('side', 14, 8)
+        self.sidebar = side
         side.setFixedWidth(184)
+        side.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         brand = row()
         logo = QLabel()
         logo.setPixmap(icon('logo').pixmap(30, 30))

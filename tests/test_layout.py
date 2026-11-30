@@ -51,6 +51,8 @@ class LayoutTests(unittest.TestCase):
                 with self.subTest(resolution=(physical_w, physical_h), scale=scale, page=index):
                     self.assertEqual(w.width(), width)
                     self.assertEqual(w.height(), height)
+                    self.assertEqual(w.sidebar.height(), w.centralWidget().height())
+                    self.assertLess(w.nav.button(0).mapTo(w.sidebar, QPoint(0, 0)).y(), 180)
                     self.assertLessEqual(body.width(), min(page.MAX_WIDTH, page.viewport().width()) + 1)
                     self.assertEqual(page.horizontalScrollBar().maximum(), 0)
                     self.assertGreater(body.width(), 400)
@@ -65,6 +67,7 @@ class LayoutTests(unittest.TestCase):
                         thumb = w.thumbnail.mapTo(w.preview_card, QPoint(0, 0))
                         self.assertLessEqual(abs(thumb.y() + w.thumbnail.height()/2 - w.preview_card.height()/2), 2)
                         self.assertLess(w.download_note.height(), 240)
+                        self.assertLessEqual(w.activity_card.width(), 320 if body.width() >= 864 else body.width())
                         self.assertLess(w.download_form.height(), 780)
                         self.assertLessEqual(w.start_button.width(), page.MAX_WIDTH)
                     if index == 1:

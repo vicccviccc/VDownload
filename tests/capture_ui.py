@@ -7,7 +7,7 @@ import tempfile
 import base64
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice
-from PySide6.QtGui import QFontInfo, QFontDatabase
+from PySide6.QtGui import QFontInfo, QFontDatabase, QPixmap, QColor
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from app import App, configure_application
@@ -30,6 +30,9 @@ def main():
         w.show()
         w.events.put(('deps', {'Python':'3.12','FFmpeg':'7.1','FFprobe':'7.1','Deno':'2.2','yt-dlp':'Teste'}))
         w.process_events()
+        sample = QPixmap(122, 68)
+        sample.fill(QColor('#45405c'))
+        w.thumbnail.setPixmap(sample)
         w.preview_title.setText('Um título longo de vídeo para testar a prévia sem deformar o cartão')
         w.preview_detail.setText('Canal de teste • 12:48 • YouTube')
         for width, height in ((1100,760), (1920,1000), (854,560)):
