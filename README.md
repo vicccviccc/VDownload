@@ -2,6 +2,12 @@
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
+## Instalador MSI experimental (Windows x64)
+
+O pacote de teste é gerado pelo workflow [Instalador MSI](https://github.com/vicccviccc/VDownload/actions/workflows/msi.yml). O MSI é instalado por usuário, usa o runtime Python local e abre sem console pelos atalhos. FFmpeg e Deno são reutilizados ou oferecidos pelo WinGet no primeiro início. A assinatura digital não foi adquirida; o Windows pode apresentar alertas. Não desative as proteções. O pacote de teste não substitui a versão BAT e ainda requer validação em computador físico e revisão de licenças antes de distribuição pública.
+
+As atualizações do MSI devem utilizar um pacote mais recente; a atualização do yt-dlp pelo pip permanece disponível na versão BAT. Consulte [a documentação de distribuição](installer/DISTRIBUTION.md).
+
 ## Instalação automática no Windows (BAT)
 
 1. Clique em **Code → Download ZIP** e extraia todos os arquivos em uma pasta fixa (não execute de dentro do ZIP).
