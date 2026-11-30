@@ -9,7 +9,7 @@ from urllib.request import urlopen
 import base64
 
 from PySide6.QtCore import Qt, QTimer, QSize, QUrl, QSignalBlocker, QByteArray, QBuffer, QIODevice
-from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QFont
+from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QFont, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QLineEdit, QPushButton,
     QComboBox, QCheckBox, QProgressBar, QStackedWidget, QHBoxLayout, QVBoxLayout,
@@ -1009,13 +1009,22 @@ class App(QMainWindow):
             event.accept()
 
 
-def main():
-    qt = QApplication(sys.argv)
+def configure_application(qt):
     qt.setApplicationName('VicDownload')
     qt.setWindowIcon(icon('logo'))
     qt.setStyle('Fusion')
-    qt.setFont(QFont('Inter', 10))
+    available = set(QFontDatabase.families())
+    # Inter é a fonte do Figma; nunca pede uma família inexistente.
+    choices = ('Inter', 'Segoe UI', 'Arial', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans')
+    family = next((name for name in choices if name in available), None)
+    font = QFont(family, 10) if family else QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    qt.setFont(font)
     qt.setStyleSheet(STYLE.replace('CHEVRON', (ASSETS / 'chevron.svg').as_posix()).replace('CHECK', (ASSETS / 'check.svg').as_posix()))
+
+
+def main():
+    qt = QApplication(sys.argv)
+    configure_application(qt)
     window = App()
     window.show()
     return qt.exec()

@@ -7,17 +7,16 @@ import tempfile
 import base64
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFontInfo, QFontDatabase
 from PySide6.QtWidgets import QApplication
-from app import App, ASSETS, STYLE
+from app import App, configure_application
 from storage import LocalStore
 
 
 def main():
     qt = QApplication([])
-    qt.setStyle('Fusion')
-    qt.setFont(QFont('Inter', 10))
-    qt.setStyleSheet(STYLE.replace('CHEVRON', (ASSETS / 'chevron.svg').as_posix()).replace('CHECK', (ASSETS / 'check.svg').as_posix()))
+    configure_application(qt)
+    print('Fonte selecionada:', qt.font().family(), 'fonte real:', QFontInfo(qt.font()).family(), 'familias:', ', '.join(QFontDatabase.families()[:20]), flush=True)
     out = Path('ui-captures')
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:

@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtTest import QTest
-from app import App, STYLE, ASSETS
+from app import App, configure_application
 from storage import LocalStore
 
 
@@ -17,8 +17,7 @@ class QtTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
-        cls.qt.setStyle('Fusion')
-        cls.qt.setStyleSheet(STYLE.replace('CHEVRON', (ASSETS / 'chevron.svg').as_posix()).replace('CHECK', (ASSETS / 'check.svg').as_posix()))
+        configure_application(cls.qt)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
