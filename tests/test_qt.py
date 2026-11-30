@@ -80,7 +80,10 @@ class QtTests(unittest.TestCase):
             self.wait_for(lambda: w.badge.text() == 'CONCLUÍDO')
         self.assertEqual(w.progress.value(), 100)
         self.assertEqual(self.store.history()[0]['channel'], 'Canal')
-        w.navigate(1)
+        self.assertEqual(w.start_button.text(), 'Novo download')
+        self.assertEqual(w.cancel_button.text(), 'Ver histórico')
+        QTest.mouseClick(w.cancel_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(w.pages.currentIndex(), 1)
         self.assertEqual(w.table.rowCount(), 1)
         w.search.setText('não existe')
         self.assertEqual(w.table.rowCount(), 0)
@@ -102,6 +105,9 @@ class QtTests(unittest.TestCase):
         w.process_events()
         self.assertFalse(w.busy)
         self.assertEqual(w.badge.text(), 'CANCELADO')
+        self.assertEqual(w.start_button.text(), 'Recomeçar')
+        QTest.mouseClick(w.cancel_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(w.badge.text(), 'EM ESPERA')
 
     @patch('app.versions', return_value={'Python':'3.12','FFmpeg':'7','FFprobe':'7','Deno':'2','yt-dlp':'2026.01.01'})
     def test_dependency_check(self, _):

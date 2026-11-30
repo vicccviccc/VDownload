@@ -159,6 +159,7 @@ class App(QMainWindow):
         else:
             self.extra['audio_quality'] = self.prefs['quality']
         self.busy = False
+        self.terminal_state = None
         self.dep_busy = False
         self.preview_running = False
         self.preview_pending = False
@@ -316,8 +317,8 @@ class App(QMainWindow):
         self.auto.toggled.connect(self.toggle_auto)
         fl.addWidget(self.auto)
         actions = row()
-        self.start_button = button('Baixar agora', self.start, 'primary')
-        self.cancel_button = button('Cancelar', self.cancel)
+        self.start_button = button('Baixar agora', self.primary_action, 'primary')
+        self.cancel_button = button('Cancelar', self.secondary_action)
         self.cancel_button.setEnabled(False)
         self.start_button.setFixedHeight(42)
         self.cancel_button.setFixedHeight(42)
@@ -638,6 +639,11 @@ class App(QMainWindow):
         self.preview_generation += 1
         self.preview_pending = False
         self.preview_url = None
+        self.terminal_state = None
+        if not self.busy:
+            self.start_button.setText('Baixar agora')
+            self.cancel_button.setText('Cancelar')
+            self.cancel_button.setEnabled(False)
         self.preview_thumb = ''
         self.thumbnail.clear()
         self.thumbnail.setText('Sem prévia')
@@ -698,9 +704,32 @@ class App(QMainWindow):
                        self.default_mode, self.start_button, *self.formats.buttons()):
             widget.setEnabled(not value)
         self.cancel_button.setEnabled(value)
+        self.cancel_button.setText('Cancelar')
         self.start_button.setText('Baixando…' if value else 'Baixar agora')
         self.update_button.setEnabled(not value and not self.dep_busy)
         self.sync_widgets()
+
+    def primary_action(self):
+        if self.terminal_state == 'done' and not self.busy:
+            self.reset_download()
+        else:
+            self.start()
+
+    def secondary_action(self):
+        if self.busy:
+            self.cancel()
+        elif self.terminal_state == 'done':
+            self.navigate(1)
+            self.nav.button(1).setChecked(True)
+        elif self.terminal_state in ('cancelled', 'error'):
+            self.reset_download()
+
+    def reset_download(self):
+        if self.busy:
+            return
+        self.url.clear()
+        self.schedule_preview()
+        self.url.setFocus()
 
     def start(self):
         if self.busy or self.dep_busy:
@@ -725,6 +754,7 @@ class App(QMainWindow):
         self.download_metadata = {'thumbnail': self.preview_thumb} if self.preview_url == url else {}
         self.active = (url, self.folder.text(), self.mode(),
                        self.audio.currentText() if self.mode() == 'MP3' else self.res.currentText(), self.fps.currentText())
+        self.terminal_state = None
         self.set_busy(True)
         self.progress.setRange(0, 0)
         self.percent.setText('—')
@@ -791,6 +821,7 @@ class App(QMainWindow):
                 self.dep_busy = False
                 self.check_button.setEnabled(True)
                 self.update_button.setEnabled(not self.busy)
+                self.start_button.setEnabled(not self.busy)
                 if kind == 'deps_error':
                     self.dep_heading.setText('Não foi possível atualizar.')
                     QMessageBox.warning(self, 'Dependências', str(data))
@@ -838,6 +869,10 @@ class App(QMainWindow):
 
     def finish(self, kind, data):
         self.set_busy(False)
+        self.terminal_state = kind
+        self.cancel_button.setEnabled(True)
+        self.start_button.setText({'done': 'Novo download', 'cancelled': 'Recomeçar', 'error': 'Tentar novamente'}[kind])
+        self.cancel_button.setText({'done': 'Ver histórico', 'cancelled': 'Limpar', 'error': 'Trocar link'}[kind])
         self.progress.setRange(0, 100)
         self.progress.setValue(100 if kind == 'done' else 0)
         self.percent.setText('100%' if kind == 'done' else '—')
@@ -957,6 +992,7 @@ class App(QMainWindow):
         self.dep_heading.setText('Atualizando yt-dlp…' if update else 'Verificando o ambiente…')
         self.check_button.setEnabled(False)
         self.update_button.setEnabled(False)
+        self.start_button.setEnabled(False)
         def work():
             try:
                 self.events.put(('updated' if update else 'deps', update_ytdlp() if update else versions()))
