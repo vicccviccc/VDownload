@@ -174,6 +174,7 @@ def download(url, folder, mode, quality, emit, fps="Automático", cancel_event=N
             raise RuntimeError('O vídeo não retornou informações.')
         if metadata_callback is not None:
             details = video_metadata(info)
+            details.pop('thumbnail', None)
             candidate = info.get('filepath') or last_file
             if not candidate and hasattr(ydl, 'prepare_filename'):
                 candidate = ydl.prepare_filename(info)

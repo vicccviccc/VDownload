@@ -6,14 +6,15 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
+import base64
 
-from PySide6.QtCore import Qt, QTimer, QSize, QUrl, QSignalBlocker
+from PySide6.QtCore import Qt, QTimer, QSize, QUrl, QSignalBlocker, QByteArray, QBuffer, QIODevice
 from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QLineEdit, QPushButton,
     QComboBox, QCheckBox, QProgressBar, QStackedWidget, QHBoxLayout, QVBoxLayout,
     QGridLayout, QFileDialog, QMessageBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QSystemTrayIcon, QScrollArea, QButtonGroup,
+    QHeaderView, QAbstractItemView, QSystemTrayIcon, QScrollArea, QButtonGroup, QSizePolicy,
 )
 from downloader import (VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS,
                         youtube_url, missing_dependencies, download, preview,
@@ -109,6 +110,9 @@ def panel(role='card', margin=20, spacing=12):
 def combo(items, current):
     obj = QComboBox()
     obj.addItems(items)
+    obj.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    obj.setMinimumContentsLength(5)
+    obj.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     obj.setCurrentText(current)
     return obj
 
@@ -160,6 +164,7 @@ class App(QMainWindow):
         self.preview_pending = False
         self.preview_generation = 0
         self.preview_url = None
+        self.preview_thumb = ''
         self.events = queue.Queue()
         self.cancel_event = threading.Event()
         self.watcher = ClipboardWatcher()
@@ -409,6 +414,7 @@ class App(QMainWindow):
         self.table.setHorizontalHeaderLabels(['ARQUIVO', 'FORMATO', 'QUALIDADE', 'DATA', ''])
         self.table.verticalHeader().hide()
         self.table.setShowGrid(False)
+        self.table.setIconSize(QSize(62, 36))
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -632,11 +638,19 @@ class App(QMainWindow):
         self.preview_generation += 1
         self.preview_pending = False
         self.preview_url = None
+        self.preview_thumb = ''
         self.thumbnail.clear()
         self.thumbnail.setText('Sem prévia')
         if self.busy:
             return
         self.preview_timer.stop()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.percent.setText('0%')
+        self.stage_label.setText('Aguardando download')
+        self.stage.setText('Nenhuma tarefa em andamento')
+        for metric in self.metrics:
+            metric.setText('—')
         try:
             youtube_url(self.url.text())
         except ValueError:
@@ -650,6 +664,9 @@ class App(QMainWindow):
 
     def start_preview(self):
         if self.busy:
+            return
+        if self.dep_busy:
+            self.preview_pending = True
             return
         if self.preview_running:
             self.preview_pending = True
@@ -705,7 +722,7 @@ class App(QMainWindow):
         self.preview_generation += 1
         self.preview_pending = False
         self.cancel_event.clear()
-        self.download_metadata = {}
+        self.download_metadata = {'thumbnail': self.preview_thumb} if self.preview_url == url else {}
         self.active = (url, self.folder.text(), self.mode(),
                        self.audio.currentText() if self.mode() == 'MP3' else self.res.currentText(), self.fps.currentText())
         self.set_busy(True)
@@ -753,8 +770,14 @@ class App(QMainWindow):
                         self.preview_detail.setText(f"{info['channel']} • {info['duration']} • YouTube")
                         pm = QPixmap()
                         if raw and pm.loadFromData(raw):
-                            self.thumbnail.setPixmap(pm.scaled(122, 68, Qt.AspectRatioMode.KeepAspectRatio,
-                                                               Qt.TransformationMode.SmoothTransformation))
+                            pm = pm.scaled(122, 68, Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+                            self.thumbnail.setPixmap(pm)
+                            encoded = QByteArray()
+                            buffer = QBuffer(encoded)
+                            if buffer.open(QIODevice.OpenModeFlag.WriteOnly) and pm.save(buffer, 'JPEG', 80):
+                                self.preview_thumb = base64.b64encode(bytes(encoded)).decode('ascii')
+                            buffer.close()
                         self.set_status('PRONTO PARA BAIXAR', 'Tudo certo por aqui.', 'Confira as opções e inicie seu download.')
                     else:
                         self.preview_title.setText('Não foi possível obter a prévia')
@@ -764,7 +787,7 @@ class App(QMainWindow):
                     self.preview_pending = False
                     self.start_preview()
                 continue
-            if kind in ('deps', 'deps_error'):
+            if kind in ('deps', 'updated', 'deps_error'):
                 self.dep_busy = False
                 self.check_button.setEnabled(True)
                 self.update_button.setEnabled(not self.busy)
@@ -781,11 +804,17 @@ class App(QMainWindow):
                     self.dep_heading.setText('Tudo pronto para baixar.' if ready else 'Dependências pendentes.')
                     if not self.busy:
                         self.footer.setText('Dependências prontas' if ready else 'Confira as dependências em Configurações.')
+                if kind == 'updated':
+                    QMessageBox.information(self, 'Dependências', 'yt-dlp atualizado. Reinicie o VicDownload para carregar a nova versão.')
+                if self.preview_pending and not self.busy and not self.preview_running:
+                    self.preview_pending = False
+                    self.start_preview()
                 continue
             if self.cancel_event.is_set() and kind in ('stream', 'stage', 'progress'):
                 continue
             if kind == 'metadata':
-                self.download_metadata = data
+                self.download_metadata.update(data)
+                self.download_metadata.pop('thumbnail_url', None)
             elif kind == 'stream':
                 self.stage.setText('Baixando áudio' if data == 'audio' else 'Baixando vídeo')
                 self.badge.setText('BAIXANDO')
@@ -874,6 +903,13 @@ class App(QMainWindow):
                 item = QTableWidgetItem(value)
                 item.setToolTip(value)
                 self.table.setItem(i, j, item)
+            if entry.get('thumbnail'):
+                try:
+                    pm = QPixmap()
+                    if pm.loadFromData(base64.b64decode(entry['thumbnail'], validate=True)):
+                        self.table.item(i, 0).setIcon(QIcon(pm))
+                except (ValueError, TypeError):
+                    pass
             reuse = button('Usar', lambda checked=False, e=entry: self.reuse(e), icon_name='history')
             reuse.setEnabled(not self.busy)
             self.table.setCellWidget(i, 4, reuse)
@@ -906,7 +942,9 @@ class App(QMainWindow):
         self.run_dependency_task(False)
 
     def update_dependencies(self):
-        if self.busy or self.dep_busy:
+        if self.busy or self.dep_busy or self.preview_running:
+            if self.preview_running:
+                QMessageBox.information(self, 'Atualizar yt-dlp', 'Aguarde a prévia terminar antes de atualizar.')
             return
         if QMessageBox.question(self, 'Atualizar yt-dlp',
                                 'Atualizar a biblioteca no ambiente Python atual pelo pip? Nenhuma outra ferramenta será alterada.') == QMessageBox.StandardButton.Yes:
@@ -921,7 +959,7 @@ class App(QMainWindow):
         self.update_button.setEnabled(False)
         def work():
             try:
-                self.events.put(('deps', update_ytdlp() if update else versions()))
+                self.events.put(('updated' if update else 'deps', update_ytdlp() if update else versions()))
             except Exception as exc:
                 self.events.put(('deps_error', str(exc)))
         threading.Thread(target=work, daemon=True).start()

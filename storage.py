@@ -104,6 +104,8 @@ class LocalStore:
                     entry[key] = item[key]
             if type(item.get('size')) is int and item['size'] >= 0:
                 entry['size'] = item['size']
+            if isinstance(item.get('thumbnail'), str) and len(item['thumbnail']) <= 24000:
+                entry['thumbnail'] = item['thumbnail']
             entries.append(entry)
             if len(entries) >= MAX_HISTORY:
                 break
@@ -121,6 +123,8 @@ class LocalStore:
                 entry[key] = metadata[key]
         if type(metadata.get('size')) is int and metadata['size'] >= 0:
             entry['size'] = metadata['size']
+        if isinstance(metadata.get('thumbnail'), str) and len(metadata['thumbnail']) <= 24000:
+            entry['thumbnail'] = metadata['thumbnail']
         entry['fps'] = fps
         return write_json(self.directory / 'history.json',
                           [entry, *self.history()][:MAX_HISTORY])
