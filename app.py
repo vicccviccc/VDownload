@@ -1,404 +1,951 @@
-"""VDownload — interface gráfica em Tkinter."""
-import os
+"""VicDownload 3.0 — interface Qt e integração com o motor local."""
 import sys
+import os
 import queue
-import subprocess
 import threading
 from pathlib import Path
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
-from downloader import (VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS, friendly_error, youtube_url,
-                        missing_dependencies, download, DownloadCancelled)
-
-from storage import LocalStore
+from PySide6.QtCore import Qt, QTimer, QSize, QUrl, QSignalBlocker
+from PySide6.QtGui import QIcon, QPixmap, QDesktopServices, QFont
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QFrame, QLabel, QLineEdit, QPushButton,
+    QComboBox, QCheckBox, QProgressBar, QStackedWidget, QHBoxLayout, QVBoxLayout,
+    QGridLayout, QFileDialog, QMessageBox, QTableWidget, QTableWidgetItem,
+    QHeaderView, QAbstractItemView, QSystemTrayIcon, QScrollArea, QButtonGroup,
+)
+from downloader import (VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS,
+                        youtube_url, missing_dependencies, download, preview,
+                        friendly_error, human_size, DownloadCancelled)
+from storage import LocalStore, filter_history, history_stats
 from clipboard_watch import ClipboardWatcher
+from dependencies import versions, update_ytdlp
 
-BG = '#11131B'
-PANEL = '#1B1E29'
-FIELD = '#141720'
-BORDER = '#35394B'
-TEXT = '#F3EFFA'
-MUTED = '#A9AABC'
-PINK = '#DDA5F5'
-ACCENT = '#DDA5F5'
-FONT = 'Segoe UI' if sys.platform == 'win32' else 'DejaVu Sans'
+ASSETS = Path(__file__).resolve().parent / 'assets'
+VERSION = '3.0'
+STYLE = """
+QWidget { background: #15161c; color: #f4f2fa; font-size: 12px; }
+QLabel { background: transparent; }
+QFrame#side { background: #101116; }
+QFrame#card { background: #1c1d25; border: 1px solid #2e303b; border-radius: 10px; }
+QFrame#field { background: #14151b; border-radius: 8px; }
+QFrame#soft { background: #292238; border-radius: 8px; }
+QFrame#quiet { background: #20212a; border-radius: 8px; }
+QLabel#muted { color: #a6a6b8; }
+QLabel#dim { color: #9294a5; }
+QLabel#accent { color: #bea6ff; }
+QLabel#success { color: #8ed7b0; }
+QLabel#attention { color: #f0a2b1; }
+QLabel#pink { color: #e8b4ce; }
+QPushButton { color: #f4f2fa; background: #24252e; border: 1px solid #2e303b;
+ border-radius: 7px; padding: 8px 12px; min-height: 24px; font-weight: 600; }
+QPushButton:hover { background: #34313f; border-color: #bea6ff; }
+QPushButton:pressed { background: #292238; }
+QPushButton:focus, QLineEdit:focus, QComboBox:focus, QCheckBox:focus { border: 1px solid #bea6ff; }
+QPushButton:disabled { color: #777784; background: #20212a; border-color: #272832; }
+QPushButton#primary { color: #15161c; background: #bea6ff; border-color: #bea6ff; }
+QPushButton#primary:hover { background: #d0c0ff; }
+QPushButton#primary:pressed { background: #a58ce8; }
+QPushButton#primary:disabled { background: #605477; color: #d0c7df; border-color: #605477; }
+QPushButton#nav { background: transparent; border-color: transparent; text-align: left; color: #a6a6b8; padding: 8px 12px; }
+QPushButton#nav:checked, QPushButton#segment:checked { background: #292238; color: #bea6ff; border-color: transparent; }
+QPushButton#nav:hover, QPushButton#segment:hover { background: #292238; }
+QPushButton#segment { background: #14151b; border: none; color: #a6a6b8; }
+QLineEdit, QComboBox { background: #14151b; border: 1px solid #2e303b; border-radius: 7px;
+ color: #f4f2fa; min-height: 36px; padding: 0 10px; }
+QLineEdit:disabled, QComboBox:disabled { color: #777784; }
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox::down-arrow { image: url(CHEVRON); width: 16px; height: 16px; }
+QComboBox QAbstractItemView { background: #1c1d25; color: #f4f2fa; selection-background-color: #292238; }
+QProgressBar { background: #34343f; border: none; border-radius: 3px; }
+QProgressBar::chunk { background: #bea6ff; border-radius: 3px; }
+QTableWidget { background: #1c1d25; border: none; gridline-color: #2e303b; selection-background-color: #292238; }
+QHeaderView::section { color: #a6a6b8; background: #14151b; padding: 10px; border: none; font-size: 10px; }
+QCheckBox { background: transparent; spacing: 10px; color: #a6a6b8; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #9294a5; border-radius: 4px; background: #14151b; }
+QCheckBox::indicator:checked { background: #bea6ff; border-color: #bea6ff; image: url(CHECK); }
+QScrollArea { border: none; background: transparent; }
+QScrollBar:vertical { background: #15161c; width: 8px; }
+QScrollBar::handle:vertical { background: #44434f; border-radius: 4px; min-height: 24px; }
+"""
 
 
-class App(tk.Tk):
-    def __init__(self):
+def icon(name):
+    return QIcon(str(ASSETS / (name + '.svg')))
+
+
+def label(text='', size=12, bold=False, role=None, wrap=False):
+    obj = QLabel(text)
+    obj.setTextFormat(Qt.TextFormat.PlainText)
+    if role:
+        obj.setObjectName(role)
+    obj.setStyleSheet(f'font-size: {size}px; font-weight: {600 if bold else 400};')
+    obj.setWordWrap(wrap)
+    return obj
+
+
+def button(text, callback=None, role=None, icon_name=None):
+    obj = QPushButton(text)
+    if role:
+        obj.setObjectName(role)
+    if icon_name:
+        obj.setIcon(icon(icon_name))
+        obj.setIconSize(QSize(17, 17))
+    if callback:
+        obj.clicked.connect(callback)
+    return obj
+
+
+def panel(role='card', margin=20, spacing=12):
+    obj = QFrame()
+    obj.setObjectName(role)
+    layout = QVBoxLayout(obj)
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(spacing)
+    return obj, layout
+
+
+def combo(items, current):
+    obj = QComboBox()
+    obj.addItems(items)
+    obj.setCurrentText(current)
+    return obj
+
+
+def field(layout, title, widget):
+    layout.addWidget(label(title, 11, role='muted'))
+    layout.addWidget(widget)
+
+
+def row():
+    obj = QHBoxLayout()
+    obj.setSpacing(12)
+    return obj
+
+
+def thumb_bytes(url):
+    # Apenas miniaturas do YouTube, com limite de tamanho e tempo.
+    parsed = urlsplit(url)
+    if parsed.scheme != 'https' or parsed.hostname not in ('i.ytimg.com', 'i9.ytimg.com', 'img.youtube.com'):
+        return b''
+    try:
+        with urlopen(url, timeout=8) as response:
+            target = urlsplit(response.geturl())
+            if target.scheme != 'https' or target.hostname not in ('i.ytimg.com', 'i9.ytimg.com', 'img.youtube.com'):
+                return b''
+            data = response.read(2_000_001)
+            return data if len(data) <= 2_000_000 else b''
+    except (OSError, ValueError):
+        return b''
+
+
+class App(QMainWindow):
+    def __init__(self, store=None, check_environment=True):
         super().__init__()
-        self.title('VDownload — YouTube')
-        self.geometry('1000x740')
-        self.minsize(900, 700)
-        self.configure(bg=BG)
-        self.events = queue.Queue()
+        self.setWindowTitle('VicDownload')
+        self.setWindowIcon(icon('logo'))
+        self.resize(1100, 760)
+        self.setMinimumSize(960, 740)
+        self.store = store if store is not None else LocalStore()
+        self.prefs = self.store.preferences()
+        self.extra = self.store.app_preferences()
+        if self.prefs['mode'] == 'MP4':
+            self.extra['video_quality'] = self.prefs['quality']
+        else:
+            self.extra['audio_quality'] = self.prefs['quality']
         self.busy = False
+        self.dep_busy = False
+        self.preview_running = False
+        self.preview_pending = False
+        self.preview_generation = 0
+        self.preview_url = None
+        self.events = queue.Queue()
         self.cancel_event = threading.Event()
-        self.auto_download = tk.BooleanVar(value=False)
-        self.clipboard_watcher = ClipboardWatcher()
-        self.store = LocalStore()
-        preferences = self.store.preferences()
-        self.mode = tk.StringVar(value=preferences['mode'])
-        self.quality = tk.StringVar(value=preferences['quality'])
-        self.fps = tk.StringVar(value=preferences['fps'])
-        self.folder = tk.StringVar(value=preferences['folder'])
-        self.url = tk.StringVar()
-        self.status = tk.StringVar(value='Pronto para baixar')
-        self.details = tk.StringVar(value='Cole um link para começar.')
-        self.percent = tk.StringVar(value='—')
-        self.size = tk.StringVar(value='—')
-        self.speed = tk.StringVar(value='—')
-        self.eta = tk.StringVar(value='—')
-        self._style()
-        self._build()
-        self.change_format(reset_quality=False)
-        for variable in (self.mode, self.quality, self.fps, self.folder):
-            variable.trace_add('write', self.save_preferences)
-        self.protocol('WM_DELETE_WINDOW', self.close)
-        self.after(100, self.process_events)
-        self.after(900, self.poll_clipboard)
+        self.watcher = ClipboardWatcher()
+        self.active = None
+        self.download_metadata = {}
+        self.history_limit = 4
+        self.history_mode = 'Todos'
+        self.synchronizing = False
+        self.tray = QSystemTrayIcon(icon('logo'), self)
+        self.tray.setToolTip('VicDownload')
+        self.build()
+        self.preview_timer = QTimer(self)
+        self.preview_timer.setSingleShot(True)
+        self.preview_timer.timeout.connect(self.start_preview)
+        self.event_timer = QTimer(self)
+        self.event_timer.timeout.connect(self.process_events)
+        self.event_timer.start(60)
+        self.clipboard_timer = QTimer(self)
+        self.clipboard_timer.timeout.connect(self.poll_clipboard)
+        self.clipboard_timer.start(900)
+        if check_environment:
+            QTimer.singleShot(0, self.check_dependencies)
 
-    def _style(self):
-        style = ttk.Style(self)
-        style.theme_use('clam')
-        style.configure('Dark.TCombobox', fieldbackground=FIELD, background=PANEL,
-                        foreground=TEXT, arrowcolor=TEXT, bordercolor=BORDER,
-                        lightcolor=BORDER, darkcolor=BORDER, padding=8,
-                        font=(FONT, 11))
-        style.map('Dark.TCombobox', fieldbackground=[('readonly', FIELD)],
-                  foreground=[('readonly', TEXT)])
-        self.option_add('*TCombobox*Listbox.background', FIELD)
-        self.option_add('*TCombobox*Listbox.foreground', TEXT)
-        self.option_add('*TCombobox*Listbox.selectBackground', ACCENT)
-        style.configure('Pink.Horizontal.TProgressbar', troughcolor=FIELD,
-                        background=PINK, bordercolor=FIELD, lightcolor=PINK,
-                        darkcolor=PINK, thickness=9)
+    def build(self):
+        root = QWidget()
+        self.setCentralWidget(root)
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        side, nav = panel('side', 14, 8)
+        side.setFixedWidth(184)
+        brand = row()
+        logo = QLabel()
+        logo.setPixmap(icon('logo').pixmap(30, 30))
+        logo.setFixedSize(30, 30)
+        brand.addWidget(logo)
+        brand.addWidget(label('VicDownload', 17, True))
+        nav.addSpacing(12)
+        nav.addLayout(brand)
+        nav.addWidget(label('SEU CONTEÚDO. OFFLINE.', 9, True, 'dim'))
+        nav.addSpacing(18)
+        self.nav = QButtonGroup(self)
+        self.nav.setExclusive(True)
+        for index, (title, glyph) in enumerate((('Novo download', 'plus'), ('Histórico', 'history'),
+                                               ('Configurações', 'settings'), ('Sobre', 'info'))):
+            b = button(title, role='nav', icon_name=glyph)
+            b.setCheckable(True)
+            b.setFixedHeight(40)
+            self.nav.addButton(b, index)
+            nav.addWidget(b)
+        nav.addStretch()
+        privacy, pl = panel('quiet', 12, 5)
+        pl.addWidget(label('✓ Processamento local', 10, True))
+        pl.addWidget(label('Sem conta. Sem distrações.', 10, role='dim', wrap=True))
+        nav.addWidget(privacy)
+        nav.addWidget(label('v3.0 · VicDownload', 10, role='dim'))
+        shell.addWidget(side)
+        self.pages = QStackedWidget()
+        shell.addWidget(self.pages, 1)
+        self.pages.addWidget(self.download_page())
+        self.pages.addWidget(self.history_page())
+        self.pages.addWidget(self.settings_page())
+        self.pages.addWidget(self.about_page())
+        self.nav.idClicked.connect(self.navigate)
+        self.nav.button(0).setChecked(True)
+        self.navigate(0)
+        self.apply_options()
 
-    def label(self, parent, text=None, *, variable=None, size=11, color=TEXT,
-              weight='normal', bg=None, **kwargs):
-        return tk.Label(parent, text=text or '', textvariable=variable,
-                        bg=bg or parent.cget('bg'), fg=color, font=(FONT, size, weight), **kwargs)
+    def page(self, title, subtitle):
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(32, 28, 32, 24)
+        layout.setSpacing(18)
+        layout.addWidget(label(title, 26, True))
+        layout.addWidget(label(subtitle, 12, role='muted'))
+        return body, layout
 
-    def button(self, parent, text, command, primary=False, **kwargs):
-        return tk.Button(parent, text=text, command=command,
-                         bg=ACCENT if primary else PANEL, fg=BG if primary else TEXT,
-                         activebackground='#C58ADE' if primary else BORDER,
-                         activeforeground=BG if primary else TEXT, disabledforeground='#888d98',
-                         relief='flat', bd=0, padx=18, pady=7, cursor='hand2',
-                         font=(FONT, 11, 'bold'), **kwargs)
+    def download_page(self):
+        body, layout = self.page('Novo download', 'Um link. A melhor versão do seu conteúdo.')
+        cols = row()
+        cols.setSpacing(24)
+        form, fl = panel(spacing=12)
+        field_label = row()
+        field_label.addWidget(label('LINK DO VÍDEO', 10, True, 'muted'))
+        field_label.addStretch()
+        field_label.addWidget(label('Ctrl + V', 10, role='dim'))
+        fl.addLayout(field_label)
+        link = row()
+        self.url = QLineEdit()
+        self.url.setPlaceholderText('Cole o link do YouTube aqui')
+        self.url.setAccessibleName('Link do vídeo')
+        self.url.textChanged.connect(self.schedule_preview)
+        self.url.returnPressed.connect(self.start)
+        link.addWidget(self.url, 1)
+        self.paste_button = button('Colar', self.paste, icon_name='clip')
+        link.addWidget(self.paste_button)
+        fl.addLayout(link)
+        preview_card, pv = panel('field', 10, 6)
+        pr = row()
+        self.thumbnail = label('Sem prévia', 10, role='dim', wrap=True)
+        self.thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.thumbnail.setFixedSize(122, 68)
+        self.thumbnail.setStyleSheet('background:#24252e;border-radius:5px;color:#9294a5;font-size:10px;')
+        pr.addWidget(self.thumbnail)
+        texts = QVBoxLayout()
+        texts.setSpacing(4)
+        texts.addWidget(label('PRÉ-VISUALIZAÇÃO', 10, True, 'dim'))
+        self.preview_title = label('Seu próximo vídeo começa aqui', 12, True, wrap=True)
+        self.preview_detail = label('Título, canal e duração após colar o link.', 10, role='muted', wrap=True)
+        texts.addWidget(self.preview_title)
+        texts.addWidget(self.preview_detail)
+        texts.addStretch()
+        pr.addLayout(texts, 1)
+        pv.addLayout(pr)
+        fl.addWidget(preview_card)
+        fr = row()
+        self.formats = QButtonGroup(self)
+        self.formats.setExclusive(True)
+        for mode in ('MP4', 'MP3'):
+            b = button(mode, role='segment')
+            b.setCheckable(True)
+            b.setFixedWidth(88)
+            self.formats.addButton(b, 0 if mode == 'MP4' else 1)
+            fr.addWidget(b)
+        self.format_text = label('Vídeo + áudio', 12, True, wrap=True)
+        fr.addWidget(self.format_text, 1)
+        self.formats.idClicked.connect(self.change_format)
+        fl.addLayout(fr)
+        opts = row()
+        self.res = combo(VIDEO_QUALITIES, self.extra['video_quality'])
+        self.fps = combo(FPS_OPTIONS, self.prefs['fps'])
+        self.audio = combo(AUDIO_QUALITIES, self.extra['audio_quality'])
+        for name, widget in [('Resolução', self.res), ('Quadros por segundo', self.fps), ('Áudio', self.audio)]:
+            col = QVBoxLayout()
+            col.setSpacing(6)
+            field(col, name, widget)
+            opts.addLayout(col, 1)
+            widget.currentTextChanged.connect(self.save_options)
+        fl.addLayout(opts)
+        fl.addWidget(label('Salvar em', 11, role='muted'))
+        self.folder = QLineEdit(self.prefs['folder'])
+        self.folder.setReadOnly(True)
+        dest = row()
+        dest.addWidget(self.folder, 1)
+        self.folder_button = button('Alterar', self.choose_folder, icon_name='folder')
+        dest.addWidget(self.folder_button)
+        fl.addLayout(dest)
+        self.auto = QCheckBox('Baixar novos links copiados')
+        self.auto.toggled.connect(self.toggle_auto)
+        fl.addWidget(self.auto)
+        actions = row()
+        self.start_button = button('Baixar agora', self.start, 'primary')
+        self.cancel_button = button('Cancelar', self.cancel)
+        self.cancel_button.setEnabled(False)
+        self.start_button.setFixedHeight(42)
+        self.cancel_button.setFixedHeight(42)
+        actions.addWidget(self.start_button, 3)
+        actions.addWidget(self.cancel_button, 1)
+        fl.addLayout(actions)
+        fl.addStretch()
+        cols.addWidget(form, 1)
+        right = QVBoxLayout()
+        right.setSpacing(16)
+        progress, progress_layout = panel(spacing=14)
+        progress.setFixedWidth(292)
+        heading = row()
+        heading.addWidget(label('Atividade', 13, True))
+        heading.addStretch()
+        self.badge = label('EM ESPERA', 10, role='dim')
+        heading.addWidget(self.badge)
+        progress_layout.addLayout(heading)
+        self.status = label('Pronto quando você estiver.', 20, True, wrap=True)
+        self.details = label('Cole um link e escolha como salvar.', 11, role='muted', wrap=True)
+        progress_layout.addWidget(self.status)
+        progress_layout.addWidget(self.details)
+        progress_layout.addSpacing(12)
+        pct = row()
+        self.stage_label = label('Aguardando download', 10, role='dim', wrap=True)
+        self.percent = label('0%', 11, True, 'accent')
+        pct.addWidget(self.stage_label, 1)
+        pct.addWidget(self.percent)
+        progress_layout.addLayout(pct)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(5)
+        progress_layout.addWidget(self.progress)
+        metrics = row()
+        self.metrics = []
+        for title in ('Tamanho', 'Velocidade', 'Restante'):
+            cell = QVBoxLayout()
+            metric = label('—', 11, True, wrap=True)
+            cell.addWidget(metric)
+            cell.addWidget(label(title, 10, role='dim'))
+            metrics.addLayout(cell, 1)
+            self.metrics.append(metric)
+        progress_layout.addSpacing(8)
+        progress_layout.addLayout(metrics)
+        self.stage = label('Nenhuma tarefa em andamento', 10, role='muted', wrap=True)
+        progress_layout.addWidget(self.stage)
+        progress_layout.addWidget(button('Abrir pasta de destino', self.open_folder, icon_name='folder'))
+        right.addWidget(progress)
+        note, nl = panel('quiet', 18, 8)
+        glyph = QLabel()
+        glyph.setPixmap(icon('spark').pixmap(20, 20))
+        nl.addWidget(glyph)
+        nl.addWidget(label('Seu conteúdo, no seu ritmo.', 13, True, wrap=True))
+        nl.addWidget(label('Salve apenas conteúdos que você tem permissão para baixar. Seus arquivos ficam no seu computador.', 11, role='muted', wrap=True))
+        nl.addStretch()
+        right.addWidget(note, 1)
+        cols.addLayout(right)
+        layout.addLayout(cols, 1)
+        self.footer = label('Verificando dependências…', 10, role='dim')
+        layout.addWidget(self.footer)
+        return body
 
-    def entry(self, parent, variable, readonly=False):
-        return tk.Entry(parent, textvariable=variable, font=(FONT, 12), bg=FIELD,
-                        fg=TEXT, insertbackground=TEXT, relief='flat', bd=0,
-                        highlightthickness=1, highlightcolor=PINK, highlightbackground=BORDER,
-                        readonlybackground=FIELD, state='readonly' if readonly else 'normal')
+    def history_page(self):
+        body, layout = self.page('Seu histórico', 'Reencontre o que você já salvou.')
+        stats = row()
+        self.stats = []
+        for title in ('Downloads concluídos', 'Tamanho registrado', 'Seu formato mais usado'):
+            card, cl = panel(margin=18, spacing=5)
+            value = label('—', 23, True, 'accent')
+            self.stats.append(value)
+            cl.addWidget(value)
+            cl.addWidget(label(title, 11, role='muted'))
+            stats.addWidget(card, 1)
+        layout.addLayout(stats)
+        table_card, tl = panel(margin=12)
+        controls = row()
+        self.filters = QButtonGroup(self)
+        self.filters.setExclusive(True)
+        for index, (title, value) in enumerate((('Todos', 'Todos'), ('Vídeos', 'MP4'), ('Áudios', 'MP3'))):
+            b = button(title, role='segment')
+            b.setCheckable(True)
+            self.filters.addButton(b, index)
+            b.clicked.connect(lambda checked=False, m=value: self.set_history_filter(m))
+            controls.addWidget(b)
+        self.filters.button(0).setChecked(True)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('Buscar título ou canal')
+        self.search.textChanged.connect(lambda _: self.reset_history())
+        controls.addWidget(self.search, 1)
+        controls.addWidget(button('Limpar histórico', self.clear_history))
+        tl.addLayout(controls)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(['ARQUIVO', 'FORMATO', 'QUALIDADE', 'DATA', ''])
+        self.table.verticalHeader().hide()
+        self.table.setShowGrid(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for i, width in enumerate((65, 112, 108, 75), 1):
+            self.table.setColumnWidth(i, width)
+        tl.addWidget(self.table, 1)
+        self.empty = label('Espaço para novas descobertas. Seu histórico está vazio.', 14, True, 'muted', True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tl.addWidget(self.empty)
+        layout.addWidget(table_card, 1)
+        bottom = row()
+        self.history_count = label('', 11, role='dim')
+        bottom.addWidget(self.history_count, 1)
+        self.more = button('Ver mais arquivos', self.more_history)
+        bottom.addWidget(self.more)
+        layout.addLayout(bottom)
+        return body
 
-    def _build(self):
-        outer = tk.Frame(self, bg=BG, padx=28, pady=24)
-        outer.pack(fill='both', expand=True)
-        top = tk.Frame(outer, bg=BG)
-        top.pack(fill='x')
-        self.label(top, ' V ', size=21, weight='bold', color=BG, bg=PINK).pack(side='left', ipady=4)
-        brand = tk.Frame(top, bg=BG)
-        brand.pack(side='left', padx=12)
-        self.label(brand, 'VDownload', size=19, weight='bold').pack(anchor='w')
-        self.label(brand, 'DESKTOP / 2.1', size=9, color=MUTED).pack(anchor='w')
-        self.button(top, 'Histórico', self.show_history).pack(side='right')
-        tk.Frame(outer, bg=BORDER, height=1).pack(fill='x', pady=(16, 16))
-        self.label(outer, 'Novo download', size=25, weight='bold').pack(anchor='w')
-        self.label(outer, 'Configure o arquivo antes de baixar.', color=MUTED).pack(anchor='w', pady=(2, 18))
-        body = tk.Frame(outer, bg=BG)
-        body.pack(fill='both', expand=True)
-        body.columnconfigure(0, weight=5, uniform='panels')
-        body.columnconfigure(1, weight=3, uniform='panels')
-        body.rowconfigure(0, weight=1)
-        card = tk.Frame(body, bg=PANEL, padx=19, pady=18, highlightthickness=1, highlightbackground=BORDER)
-        card.grid(row=0, column=0, sticky='nsew', padx=(0, 16))
-        def heading(text):
-            self.label(card, text, color=PINK, size=10, weight='bold').pack(anchor='w', pady=(0, 7))
-        heading('01   LINK DO VÍDEO')
-        link = tk.Frame(card, bg=PANEL)
-        link.pack(fill='x', pady=(0, 15))
-        self.link_entry = self.entry(link, self.url)
-        self.link_entry.pack(side='left', fill='x', expand=True, ipady=8, padx=(0, 8))
-        self.link_entry.bind('<Return>', lambda _e: self.start())
-        self.paste_button = self.button(link, 'Colar', self.paste)
-        self.paste_button.pack(side='right')
-        heading('02   FORMATO')
-        format_row = tk.Frame(card, bg=PANEL)
-        format_row.pack(fill='x', pady=(0, 14))
-        self.mode_buttons = []
-        for mode, name in [('MP4', 'MP4 · Vídeo'), ('MP3', 'MP3 · Áudio')]:
-            button = tk.Radiobutton(format_row, text=name, variable=self.mode, value=mode,
-                command=self.change_format, indicatoron=False, selectcolor='#433450',
-                bg=FIELD, fg=TEXT, activebackground=BORDER, activeforeground=TEXT,
-                relief='flat', bd=0, font=(FONT, 11, 'bold'), pady=9)
-            button.pack(side='left', fill='x', expand=True, padx=(0, 5))
-            self.mode_buttons.append(button)
-        options = tk.Frame(card, bg=PANEL)
-        options.pack(fill='x', pady=(0, 15))
-        for i in range(2): options.columnconfigure(i, weight=1, uniform='option')
-        left = tk.Frame(options, bg=PANEL)
-        left.grid(row=0, column=0, sticky='ew', padx=(0, 10))
-        self.quality_label = self.label(left, 'Resolução', weight='bold')
-        self.quality_label.pack(anchor='w')
-        self.combo = ttk.Combobox(left, textvariable=self.quality, values=VIDEO_QUALITIES, state='readonly', style='Dark.TCombobox', width=12)
-        self.combo.pack(fill='x', pady=(6, 0))
-        right = tk.Frame(options, bg=PANEL)
-        right.grid(row=0, column=1, sticky='ew')
-        self.label(right, 'Taxa de quadros', weight='bold').pack(anchor='w')
-        self.fps_combo = ttk.Combobox(right, textvariable=self.fps, values=FPS_OPTIONS, state='readonly', style='Dark.TCombobox', width=12)
-        self.fps_combo.pack(fill='x', pady=(6, 0))
-        heading('03   DESTINO')
-        folder_row = tk.Frame(card, bg=PANEL)
-        folder_row.pack(fill='x')
-        self.entry(folder_row, self.folder, readonly=True).pack(side='left', fill='x', expand=True, ipady=8, padx=(0, 8))
-        self.folder_button = self.button(folder_row, 'Alterar', self.choose_folder)
-        self.folder_button.pack(side='right')
-        self.cancel_button = self.button(card, 'Cancelar download', self.cancel_download, state='disabled')
-        self.download_button = self.button(card, 'Baixar arquivo', self.start, primary=True)
-        self.download_button.pack(side='bottom', fill='x', pady=(8, 0), ipady=5)
-        self.cancel_button.pack(side='bottom', fill='x', pady=(12, 0))
-        progress_panel = tk.Frame(body, bg=PANEL, padx=19, pady=18, highlightthickness=1, highlightbackground=BORDER)
-        progress_panel.grid(row=0, column=1, sticky='nsew')
-        self.label(progress_panel, 'ATIVIDADE', color=PINK, weight='bold', size=10).pack(anchor='w')
-        self.label(progress_panel, variable=self.status, weight='bold', size=16, wraplength=275, justify='left').pack(anchor='w', pady=(18, 5))
-        self.label(progress_panel, variable=self.details, color=MUTED, size=10, wraplength=275, justify='left').pack(anchor='w')
-        self.progress = ttk.Progressbar(progress_panel, maximum=100, style='Pink.Horizontal.TProgressbar')
-        self.progress.pack(fill='x', pady=(23, 7))
-        self.label(progress_panel, variable=self.percent, weight='bold', color=PINK).pack(anchor='w')
-        metrics = tk.Frame(progress_panel, bg=PANEL)
-        metrics.pack(fill='x', pady=(18, 0))
-        for i, (name, var) in enumerate([('Dados', self.size), ('Velocidade', self.speed), ('Tempo restante', self.eta)]):
-            cell = tk.Frame(metrics, bg=PANEL)
-            cell.grid(row=i//2, column=i%2, sticky='nw', pady=(0, 16), padx=(0, 12))
-            self.label(cell, name, color=MUTED, size=9).pack(anchor='w')
-            self.label(cell, variable=var, size=11, weight='bold').pack(anchor='w')
-        self.button(progress_panel, 'Abrir pasta de destino', self.open_folder).pack(side='bottom', fill='x', ipady=5)
-        bottom = tk.Frame(outer, bg=BG)
-        bottom.pack(fill='x', pady=(16, 0))
-        self.label(bottom, 'Baixe apenas conteúdo autorizado.', color=MUTED, size=9).pack(side='left')
-        tk.Checkbutton(bottom, text='Baixar links copiados automaticamente', variable=self.auto_download,
-                       command=self.toggle_auto_download, bg=BG, fg=MUTED, selectcolor=FIELD,
-                       activebackground=BG, activeforeground=TEXT, font=(FONT, 9)).pack(side='right')
-        self.link_entry.focus_set()
+    def settings_page(self):
+        body, layout = self.page('Configurações', 'Seu fluxo, do seu jeito.')
+        columns = row()
+        columns.setSpacing(20)
+        left = QVBoxLayout()
+        defaults, dl = panel(spacing=9)
+        dl.addWidget(label('Padrões de download', 15, True))
+        self.default_folder = QLineEdit(self.prefs['folder'])
+        self.default_folder.setReadOnly(True)
+        folder_row = row()
+        folder_row.addWidget(self.default_folder, 1)
+        self.default_folder_button = button('Alterar', self.choose_folder, icon_name='folder')
+        folder_row.addWidget(self.default_folder_button)
+        dl.addWidget(label('Pasta padrão', 11, role='muted'))
+        dl.addLayout(folder_row)
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.default_mode = combo(['MP4', 'MP3'], self.prefs['mode'])
+        self.default_res = combo(VIDEO_QUALITIES, self.extra['video_quality'])
+        self.default_fps = combo(FPS_OPTIONS, self.prefs['fps'])
+        self.default_audio = combo(AUDIO_QUALITIES, self.extra['audio_quality'])
+        for i, (title, widget) in enumerate((('Formato', self.default_mode), ('Resolução', self.default_res),
+                                             ('FPS', self.default_fps), ('Áudio', self.default_audio))):
+            col = QVBoxLayout()
+            field(col, title, widget)
+            grid.addLayout(col, i // 2, i % 2)
+            widget.currentTextChanged.connect(self.apply_defaults)
+        dl.addLayout(grid)
+        left.addWidget(defaults)
+        prefs, pref = panel(spacing=10)
+        pref.addWidget(label('Preferências do aplicativo', 15, True))
+        self.default_auto = QCheckBox('Baixar novos links copiados')
+        self.default_auto.toggled.connect(self.toggle_auto)
+        pref.addWidget(self.default_auto)
+        pref.addWidget(label('Desativado por padrão em cada sessão.', 10, role='dim'))
+        self.notify = QCheckBox('Avisar quando concluir')
+        self.notify.setChecked(self.extra['notify'])
+        self.notify.toggled.connect(self.save_extra)
+        pref.addWidget(self.notify)
+        self.open_on_done = QCheckBox('Abrir pasta ao concluir')
+        self.open_on_done.setChecked(self.extra['open_folder'])
+        self.open_on_done.toggled.connect(self.save_extra)
+        pref.addWidget(self.open_on_done)
+        pref.addWidget(label('Aparência                         Escuro · Violeta', 11, role='accent'))
+        pref.addStretch()
+        left.addWidget(prefs, 1)
+        columns.addLayout(left, 6)
+        right = QVBoxLayout()
+        dep, dep_l = panel(spacing=10)
+        self.dep_heading = label('Verificando o ambiente…', 15, True, wrap=True)
+        dep_l.addWidget(self.dep_heading)
+        dep_l.addWidget(label('Dependências · versões instaladas', 10, role='dim'))
+        self.dep_labels = {}
+        for name in ('Python', 'FFmpeg', 'FFprobe', 'Deno', 'yt-dlp'):
+            box, bl = panel('field', 10, 3)
+            line = row()
+            line.addWidget(label(name, 12, True))
+            version = label('—', 10, role='muted', wrap=True)
+            line.addWidget(version, 1)
+            status = label('—', 10, role='dim')
+            line.addWidget(status)
+            bl.addLayout(line)
+            self.dep_labels[name] = (version, status)
+            dep_l.addWidget(box)
+        self.check_button = button('Verificar dependências', self.check_dependencies)
+        self.update_button = button('Atualizar yt-dlp', self.update_dependencies)
+        dep_l.addWidget(self.check_button)
+        dep_l.addWidget(self.update_button)
+        right.addWidget(dep)
+        note, nl = panel('soft', 18, 8)
+        nl.addWidget(label('Menos ajustes. Mais liberdade.', 13, True))
+        nl.addWidget(label('FFmpeg, FFprobe e Deno: use o instalador BAT ou o gerenciador de pacotes do sistema. A atualização do yt-dlp é opcional e exige confirmação.', 11, role='muted', wrap=True))
+        right.addWidget(note, 1)
+        columns.addLayout(right, 5)
+        layout.addLayout(columns, 1)
+        layout.addWidget(label('As alterações são salvas localmente no computador.', 10, role='dim'))
+        return body
 
-    def show_history(self):
-        window = tk.Toplevel(self)
-        window.title('Histórico de downloads')
-        window.geometry('740x400')
-        window.configure(bg=BG)
-        frame = tk.Frame(window, bg=BG, padx=20, pady=20)
-        frame.pack(fill='both', expand=True)
-        self.label(frame, 'Downloads concluídos', size=18, weight='bold').pack(anchor='w')
-        listing = tk.Listbox(frame, bg=FIELD, fg=TEXT, selectbackground=BORDER,
-                             font=(FONT, 11), relief='flat', activestyle='none')
-        listing.pack(fill='both', expand=True, pady=12)
-        entries = self.store.history()
-        for entry in entries:
-            listing.insert('end', f"{entry['date'][:10]}  |  {entry['mode']}  |  {entry['title']}")
-        if not entries:
-            listing.insert('end', 'Nenhum download concluído ainda.')
-        actions = tk.Frame(frame, bg=BG)
-        actions.pack(fill='x')
-        def reuse():
-            selected = listing.curselection()
-            if not entries or not selected or self.busy:
-                return
-            self.url.set(entries[selected[0]]['url'])
-            window.destroy()
-            self.link_entry.focus_set()
-        def clear():
-            if not messagebox.askyesno('Histórico', 'Apagar o histórico local?', parent=window):
-                return
-            if self.store.clear_history():
-                entries.clear()
-                listing.delete(0, 'end')
-                listing.insert('end', 'Nenhum download concluído ainda.')
-            else:
-                messagebox.showerror('Histórico', 'Não foi possível apagar o histórico.', parent=window)
-        self.button(actions, 'Reutilizar link', reuse).pack(side='left')
-        self.button(actions, 'Limpar histórico', clear).pack(side='right')
-        listing.bind('<Double-Button-1>', lambda _event: reuse())
+    def about_page(self):
+        body, layout = self.page('Feito para ficar com você.', 'Simples por fora. Potente por dentro.')
+        card, cl = panel(margin=32)
+        brand = row()
+        logo = QLabel()
+        logo.setPixmap(icon('about_logo').pixmap(112, 112))
+        logo.setFixedSize(112, 112)
+        brand.addWidget(logo)
+        text = QVBoxLayout()
+        text.addWidget(label('VicDownload', 34, True))
+        text.addWidget(label('Seu conteúdo. Onde você quiser.', 18, role='accent', wrap=True))
+        text.addWidget(label('Vídeos e áudios do YouTube, salvos com clareza e controle. Uma experiência desktop direta, sem contas e sem distrações.', 13, role='muted', wrap=True))
+        text.addWidget(label('Versão ' + VERSION, 11, role='dim'))
+        brand.addLayout(text, 1)
+        cl.addLayout(brand)
+        layout.addWidget(card)
+        cols = row()
+        for title, lines in [('Projetado para desktop', ['Python + PySide6 para a interface', 'yt-dlp para extração e download', 'FFmpeg e FFprobe para processamento']),
+                             ('Novidades da versão', ['Pré-visualização e histórico pesquisável', 'Detecção opcional de links copiados', 'Preferências e dependências assistidas'])]:
+            box, bl = panel()
+            bl.addWidget(label(title, 15, True))
+            for line in lines:
+                bl.addWidget(label('✓  ' + line, 12, role='muted', wrap=True))
+            bl.addStretch()
+            cols.addWidget(box, 1)
+        layout.addLayout(cols, 1)
+        note, nl = panel('soft', 16, 6)
+        nl.addWidget(label('Liberdade com responsabilidade.', 12, True))
+        nl.addWidget(label('Baixe apenas conteúdos próprios, autorizados ou de uso permitido. Respeite os direitos autorais e os termos da plataforma.', 11, role='muted', wrap=True))
+        layout.addWidget(note)
+        return body
 
-    def clipboard_text(self):
-        try:
-            return self.clipboard_get()
-        except tk.TclError:
-            return None
+    def navigate(self, index):
+        self.pages.setCurrentIndex(index)
+        if index == 1:
+            self.refresh_history()
 
-    def toggle_auto_download(self):
-        if not self.auto_download.get():
-            self.clipboard_watcher.reset(None)
+    def mode(self):
+        return 'MP4' if self.formats.checkedId() != 1 else 'MP3'
+
+    def apply_options(self):
+        self.synchronizing = True
+        self.formats.button(1 if self.prefs['mode'] == 'MP3' else 0).setChecked(True)
+        self.sync_widgets()
+        self.synchronizing = False
+
+    def sync_widgets(self):
+        mode = self.mode()
+        self.format_text.setText('Vídeo + áudio\nCompatível com seus dispositivos.' if mode == 'MP4'
+                                 else 'Áudio apenas\nSua trilha, mais leve.')
+        self.res.setEnabled(not self.busy and mode == 'MP4')
+        self.fps.setEnabled(not self.busy and mode == 'MP4')
+        self.audio.setEnabled(not self.busy and mode == 'MP3')
+        for widget, value in ((self.default_mode, mode), (self.default_res, self.res.currentText()),
+                              (self.default_fps, self.fps.currentText()), (self.default_audio, self.audio.currentText())):
+            with QSignalBlocker(widget):
+                widget.setCurrentText(value)
+        self.default_res.setEnabled(not self.busy and mode == 'MP4')
+        self.default_fps.setEnabled(not self.busy and mode == 'MP4')
+        self.default_audio.setEnabled(not self.busy and mode == 'MP3')
+
+    def change_format(self, _=None):
+        self.sync_widgets()
+        self.save_options()
+
+    def apply_defaults(self, _=None):
+        if self.synchronizing or self.busy:
             return
-        self.auto_download.set(False)
-        if not messagebox.askyesno('Downloads automáticos',
-                'Novos links de vídeos do YouTube copiados serão baixados com as opções atuais. '
-                'Ative apenas para conteúdo autorizado. Continuar?'):
-            self.auto_download.set(False)
+        self.synchronizing = True
+        self.formats.button(1 if self.default_mode.currentText() == 'MP3' else 0).setChecked(True)
+        for widget, source in ((self.res, self.default_res), (self.fps, self.default_fps), (self.audio, self.default_audio)):
+            widget.setCurrentText(source.currentText())
+        self.synchronizing = False
+        self.change_format()
+
+    def save_options(self, _=None):
+        if self.synchronizing:
             return
-        self.clipboard_watcher.reset(self.clipboard_text())
-        self.auto_download.set(True)
+        self.extra.update(video_quality=self.res.currentText(), audio_quality=self.audio.currentText())
+        self.prefs = {'mode': self.mode(), 'quality': self.audio.currentText() if self.mode() == 'MP3' else self.res.currentText(),
+                      'fps': self.fps.currentText(), 'folder': self.folder.text()}
+        if not self.store.save_preferences(self.prefs) or not self.store.save_app_preferences(self.extra):
+            self.footer.setText('Não foi possível salvar as preferências.')
+        self.sync_widgets()
 
-    def poll_clipboard(self):
-        if self.auto_download.get():
-            url = self.clipboard_watcher.observe(self.clipboard_text(), busy=self.busy)
-            if url:
-                self.url.set(url)
-                self.start()
-        self.after(900, self.poll_clipboard)
-
-    def paste(self):
-        try:
-            self.url.set(self.clipboard_get().strip())
-        except tk.TclError:
-            messagebox.showinfo('Área de transferência', 'Nenhum texto encontrado.')
+    def save_extra(self, _=None):
+        self.extra.update(notify=self.notify.isChecked(), open_folder=self.open_on_done.isChecked())
+        if not self.store.save_app_preferences(self.extra):
+            self.footer.setText('Não foi possível salvar as preferências.')
 
     def choose_folder(self):
-        selected = filedialog.askdirectory(initialdir=self.folder.get())
-        if selected:
-            self.folder.set(selected)
-
-    def open_folder(self):
-        folder = self.folder.get()
-        try:
-            if sys.platform == 'win32':
-                os.startfile(folder)
-            elif sys.platform == 'darwin':
-                subprocess.Popen(['open', folder])
-            else:
-                subprocess.Popen(['xdg-open', folder])
-        except OSError as error:
-            messagebox.showerror('Erro', str(error))
-
-    def save_preferences(self, *_args):
-        self.store.save_preferences({key: getattr(self, key).get()
-                                     for key in ('mode', 'quality', 'fps', 'folder')})
-
-    def change_format(self, reset_quality=True):
-        audio = self.mode.get() == 'MP3'
-        self.combo.configure(values=AUDIO_QUALITIES if audio else VIDEO_QUALITIES)
-        if reset_quality:
-            self.quality.set('192 kbps' if audio else '1080p')
-        self.quality_label.configure(text='Qualidade do áudio' if audio else 'Resolução')
-        self.fps_combo.configure(state='disabled' if audio else 'readonly')
-
-    def set_busy(self, busy):
-        self.busy = busy
-        for widget in [self.link_entry, self.paste_button, self.folder_button,
-                       self.download_button, *self.mode_buttons]:
-            widget.configure(state='disabled' if busy else 'normal')
-        self.combo.configure(state='disabled' if busy else 'readonly')
-        self.fps_combo.configure(state='disabled' if busy or self.mode.get() == 'MP3' else 'readonly')
-        self.download_button.configure(text='Baixando…' if busy else 'Baixar arquivo')
-        self.cancel_button.configure(state='normal' if busy else 'disabled')
-
-    def start(self):
         if self.busy:
             return
+        selected = QFileDialog.getExistingDirectory(self, 'Onde vamos salvar?', self.folder.text())
+        if selected:
+            self.folder.setText(selected)
+            self.default_folder.setText(selected)
+            self.save_options()
+
+    def open_folder(self):
+        folder = Path(self.folder.text())
+        if not folder.is_dir() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            QMessageBox.warning(self, 'Pasta de destino', 'Não foi possível abrir a pasta.')
+
+    def paste(self):
+        self.url.setText(QApplication.clipboard().text().strip())
+
+    def toggle_auto(self, checked):
+        if checked and not (self.auto.isChecked() and self.default_auto.isChecked()):
+            checked = QMessageBox.question(self, 'Downloads automáticos',
+                      'Novos links copiados serão baixados com as opções atuais. Ative somente para conteúdo autorizado. Continuar?') == QMessageBox.StandardButton.Yes
+        for widget in (self.auto, self.default_auto):
+            with QSignalBlocker(widget):
+                widget.setChecked(checked)
+        self.watcher.reset(QApplication.clipboard().text() if checked else None)
+
+    def poll_clipboard(self):
+        if self.auto.isChecked():
+            url = self.watcher.observe(QApplication.clipboard().text(), busy=self.busy or self.dep_busy)
+            if url:
+                self.url.setText(url)
+                self.start()
+
+    def schedule_preview(self, _=None):
+        self.preview_generation += 1
+        self.preview_pending = False
+        self.preview_url = None
+        self.thumbnail.clear()
+        self.thumbnail.setText('Sem prévia')
+        if self.busy:
+            return
+        self.preview_timer.stop()
         try:
-            url = youtube_url(self.url.get())
-        except ValueError as error:
-            messagebox.showwarning('Link inválido', str(error))
+            youtube_url(self.url.text())
+        except ValueError:
+            self.preview_title.setText('Seu próximo vídeo começa aqui')
+            self.preview_detail.setText('Cole um link válido do YouTube.')
+            self.set_status('EM ESPERA', 'Pronto quando você estiver.', 'Cole um link e escolha como salvar.')
+            return
+        self.preview_title.setText('Carregando informações…')
+        self.preview_detail.setText('Aguarde a verificação do link.')
+        self.preview_timer.start(500)
+
+    def start_preview(self):
+        if self.busy:
+            return
+        if self.preview_running:
+            self.preview_pending = True
+            return
+        try:
+            url = youtube_url(self.url.text())
+        except ValueError:
+            return
+        token = self.preview_generation
+        self.preview_running = True
+        self.set_status('ANALISANDO', 'Conhecendo seu vídeo…', 'Buscando título e informações disponíveis.')
+        def work():
+            try:
+                info = preview(url)
+                data = thumb_bytes(info['thumbnail'])
+                self.events.put(('preview', (token, url, info, data)))
+            except Exception as exc:
+                self.events.put(('preview_error', (token, friendly_error(exc))))
+        threading.Thread(target=work, daemon=True).start()
+
+    def set_status(self, badge, title, detail):
+        self.badge.setText(badge)
+        self.status.setText(title)
+        self.details.setText(detail)
+
+    def set_busy(self, value):
+        self.busy = value
+        for widget in (self.url, self.paste_button, self.folder_button, self.default_folder_button,
+                       self.default_mode, self.start_button, *self.formats.buttons()):
+            widget.setEnabled(not value)
+        self.cancel_button.setEnabled(value)
+        self.start_button.setText('Baixando…' if value else 'Baixar agora')
+        self.update_button.setEnabled(not value and not self.dep_busy)
+        self.sync_widgets()
+
+    def start(self):
+        if self.busy or self.dep_busy:
+            return
+        try:
+            url = youtube_url(self.url.text())
+            if not Path(self.folder.text()).is_dir() or not os.access(self.folder.text(), os.W_OK):
+                raise ValueError('Escolha uma pasta de destino válida e gravável.')
+        except ValueError as exc:
+            QMessageBox.warning(self, 'Novo download', str(exc))
             return
         missing = missing_dependencies()
         if missing:
-            messagebox.showerror('Dependências pendentes', '\n\n'.join(missing) + '\n\nVeja o README para instalar.')
+            QMessageBox.warning(self, 'Dependências pendentes', '\n'.join(missing))
+            self.navigate(2)
+            self.nav.button(2).setChecked(True)
             return
-        if not Path(self.folder.get()).is_dir():
-            messagebox.showwarning('Pasta inválida', 'Escolha uma pasta de destino válida.')
-            return
+        self.preview_timer.stop()
+        self.preview_generation += 1
+        self.preview_pending = False
         self.cancel_event.clear()
+        self.download_metadata = {}
+        self.active = (url, self.folder.text(), self.mode(),
+                       self.audio.currentText() if self.mode() == 'MP3' else self.res.currentText(), self.fps.currentText())
         self.set_busy(True)
-        self.progress['value'] = 0
-        self.percent.set('—')
-        self.size.set('—')
-        self.speed.set('—')
-        self.eta.set('—')
-        args = url, self.folder.get(), self.mode.get(), self.quality.get(), self.fps.get()
-        self.active_download = args
-        threading.Thread(target=self.worker, args=args, daemon=True).start()
-
-    def cancel_download(self):
-        if self.busy:
-            self.cancel_event.set()
-            self.cancel_button.configure(state='disabled')
-            self.status.set('Cancelando download…')
-            self.details.set('Aguardando a etapa atual terminar.')
+        self.progress.setRange(0, 0)
+        self.percent.setText('—')
+        for metric in self.metrics:
+            metric.setText('—')
+        self.set_status('BAIXANDO', 'O mundo vem com você.', 'Preparando o download.')
+        self.stage_label.setText('Download em andamento')
+        self.stage.setText('Buscando informações…')
+        self.footer.setText('Download em andamento · Não feche o aplicativo')
+        self.navigate(0)
+        self.nav.button(0).setChecked(True)
+        threading.Thread(target=self.worker, args=self.active, daemon=True).start()
 
     def worker(self, url, folder, mode, quality, fps):
-        # A thread de download nunca altera widgets diretamente.
         try:
             download(url, folder, mode, quality, fps=fps, cancel_event=self.cancel_event,
-                     emit=lambda kind, data: self.events.put((kind, data)))
+                     emit=lambda k, d: self.events.put((k, d)),
+                     metadata_callback=lambda data: self.events.put(('metadata', data)))
         except DownloadCancelled:
             self.events.put(('cancelled', None))
-        except Exception as error:
-            self.events.put(('cancelled', None) if self.cancel_event.is_set()
-                            else ('error', friendly_error(error)))
+        except Exception as exc:
+            self.events.put(('cancelled', None) if self.cancel_event.is_set() else ('error', friendly_error(exc)))
+
+    def cancel(self):
+        if self.busy:
+            self.cancel_event.set()
+            self.cancel_button.setEnabled(False)
+            self.set_status('CANCELANDO', 'Cancelando download…', 'Aguardando a etapa atual terminar.')
 
     def process_events(self):
-        try:
-            while True:
+        # Limita cada passagem para manter a interface responsiva.
+        for _ in range(300):
+            try:
                 kind, data = self.events.get_nowait()
-                if self.cancel_event.is_set() and kind in ('stage', 'progress'):
-                    continue
-                if kind == 'stage':
-                    self.status.set(data)
-                    self.percent.set('—')
-                    self.details.set('Aguarde a próxima etapa.')
-                    self.progress.stop()
-                    self.progress.configure(mode='indeterminate')
-                    self.progress.start(12)
-                elif kind == 'progress':
-                    fraction, size, speed, eta = data
-                    self.status.set('Baixando mídia…')
-                    self.details.set('Progresso da etapa atual (vídeo ou áudio).')
-                    if fraction is not None:
-                        self.progress.stop()
-                        self.progress.configure(mode='determinate', value=fraction * 100)
-                        self.percent.set(f'{fraction * 100:.0f}%')
+            except queue.Empty:
+                break
+            if kind in ('preview', 'preview_error'):
+                self.preview_running = False
+                if data[0] == self.preview_generation and not self.busy:
+                    if kind == 'preview':
+                        _, self.preview_url, info, raw = data
+                        self.preview_title.setText(info['title'])
+                        self.preview_detail.setText(f"{info['channel']} • {info['duration']} • YouTube")
+                        pm = QPixmap()
+                        if raw and pm.loadFromData(raw):
+                            self.thumbnail.setPixmap(pm.scaled(122, 68, Qt.AspectRatioMode.KeepAspectRatio,
+                                                               Qt.TransformationMode.SmoothTransformation))
+                        self.set_status('PRONTO PARA BAIXAR', 'Tudo certo por aqui.', 'Confira as opções e inicie seu download.')
                     else:
-                        if str(self.progress['mode']) != 'indeterminate':
-                            self.progress.configure(mode='indeterminate')
-                            self.progress.start(12)
-                        self.percent.set('—')
-                    self.size.set(size)
-                    self.speed.set(speed)
-                    self.eta.set(eta)
-                elif kind in ('done', 'error', 'cancelled'):
-                    self.progress.stop()
-                    self.progress.configure(mode='determinate', value=100 if kind == 'done' else 0)
-                    self.set_busy(False)
-                    self.speed.set('—')
-                    self.eta.set('—')
-                    if kind == 'done':
-                        self.status.set('Download concluído!')
-                        self.percent.set('100%')
-                        self.details.set(f'{data} — salvo na pasta escolhida.')
-                        url, folder, mode, quality, _fps = self.active_download
-                        if not self.store.record(data, url, mode, quality, folder):
-                            self.details.set(f'{data} — salvo, mas o histórico não pôde ser gravado.')
-                    elif kind == 'cancelled':
-                        self.status.set('Download cancelado')
-                        self.percent.set('—')
-                        self.details.set('Arquivos parciais podem permanecer para retomar depois.')
-                    else:
-                        self.status.set('Não foi possível baixar')
-                        self.percent.set('—')
-                        self.details.set('Confira a mensagem de erro e tente novamente.')
-                        messagebox.showerror('Falha no download', data)
-        except queue.Empty:
-            pass
-        self.after(100, self.process_events)
+                        self.preview_title.setText('Não foi possível obter a prévia')
+                        self.preview_detail.setText(str(data[1])[:240])
+                        self.set_status('NÃO FOI POSSÍVEL', 'Confira o link.', 'Tente novamente ou altere o endereço.')
+                if self.preview_pending and not self.busy:
+                    self.preview_pending = False
+                    self.start_preview()
+                continue
+            if kind in ('deps', 'deps_error'):
+                self.dep_busy = False
+                self.check_button.setEnabled(True)
+                self.update_button.setEnabled(not self.busy)
+                if kind == 'deps_error':
+                    self.dep_heading.setText('Não foi possível atualizar.')
+                    QMessageBox.warning(self, 'Dependências', str(data))
+                else:
+                    for name, value in data.items():
+                        v, status = self.dep_labels[name]
+                        v.setText(value or 'Não encontrado')
+                        status.setText('Pronto' if value else 'Pendente')
+                        status.setStyleSheet('color:' + ('#8ed7b0' if value else '#f0a2b1'))
+                    ready = all(data.values())
+                    self.dep_heading.setText('Tudo pronto para baixar.' if ready else 'Dependências pendentes.')
+                    if not self.busy:
+                        self.footer.setText('Dependências prontas' if ready else 'Confira as dependências em Configurações.')
+                continue
+            if self.cancel_event.is_set() and kind in ('stream', 'stage', 'progress'):
+                continue
+            if kind == 'metadata':
+                self.download_metadata = data
+            elif kind == 'stream':
+                self.stage.setText('Baixando áudio' if data == 'audio' else 'Baixando vídeo')
+                self.badge.setText('BAIXANDO')
+            elif kind == 'stage':
+                self.stage.setText(data)
+                if 'FFmpeg' in data:
+                    self.set_status('PROCESSANDO', 'O último toque.', 'Processando o arquivo com FFmpeg.')
+                    self.stage_label.setText('Finalizando arquivo')
+                self.progress.setRange(0, 0)
+                self.percent.setText('—')
+            elif kind == 'progress':
+                fraction, size, speed, eta = data
+                self.progress.setRange(0, 100 if fraction is not None else 0)
+                if fraction is not None:
+                    self.progress.setValue(round(fraction * 100))
+                self.percent.setText(f'{fraction*100:.0f}%' if fraction is not None else '—')
+                for widget, value in zip(self.metrics, (size, speed, eta)):
+                    widget.setText(value)
+            elif kind in ('done', 'error', 'cancelled'):
+                self.finish(kind, data)
 
-    def close(self):
+    def finish(self, kind, data):
+        self.set_busy(False)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100 if kind == 'done' else 0)
+        self.percent.setText('100%' if kind == 'done' else '—')
+        self.metrics[1].setText('—')
+        self.metrics[2].setText('—')
+        if kind == 'done':
+            url, folder, mode, quality, fps = self.active
+            saved = self.store.record(data, url, mode, quality, folder, self.download_metadata, fps)
+            self.set_status('CONCLUÍDO', 'Pronto. É todo seu.', str(data))
+            self.stage_label.setText('Arquivo salvo')
+            self.stage.setText('Arquivo salvo' if saved else 'Arquivo salvo; histórico não gravado')
+            self.footer.setText('Download concluído')
+            self.refresh_history()
+            if self.extra['notify'] and QSystemTrayIcon.isSystemTrayAvailable():
+                self.tray.show()
+                self.tray.showMessage('VicDownload', 'Download concluído: ' + str(data), QSystemTrayIcon.MessageIcon.Information)
+            if self.extra['open_folder']:
+                self.open_folder()
+        elif kind == 'cancelled':
+            self.set_status('CANCELADO', 'Você está no controle.', 'Arquivos parciais podem permanecer para retomada.')
+            self.stage_label.setText('Interrompido')
+            self.stage.setText('Tarefa cancelada pelo usuário')
+            self.footer.setText('Download cancelado')
+        else:
+            self.set_status('NÃO FOI POSSÍVEL', 'Não foi possível baixar.', str(data)[:280])
+            self.stage_label.setText('Download não concluído')
+            self.stage.setText('Confira o link e tente novamente')
+            self.footer.setText('Falha no download')
+            self.start_button.setText('Tentar novamente')
+            QMessageBox.warning(self, 'Falha no download', str(data))
+        self.active = None
+
+    def set_history_filter(self, mode):
+        self.history_mode = mode
+        self.reset_history()
+
+    def reset_history(self):
+        self.history_limit = 4
+        self.refresh_history()
+
+    def more_history(self):
+        self.history_limit += 4
+        self.refresh_history()
+
+    def refresh_history(self):
+        entries = self.store.history()
+        total, size, fmt = history_stats(entries)
+        for widget, value in zip(self.stats, (str(total), human_size(size), fmt)):
+            widget.setText(value)
+        filtered = filter_history(entries, self.search.text(), self.history_mode)
+        shown = filtered[:self.history_limit]
+        self.table.setRowCount(len(shown))
+        for i, entry in enumerate(shown):
+            self.table.setRowHeight(i, 62)
+            title = entry['title']
+            if entry.get('channel'):
+                title += '\n' + entry['channel'] + ' · ' + entry.get('duration', '—')
+            quality = entry['quality']
+            if entry['mode'] == 'MP4' and entry.get('fps') not in (None, 'Automático'):
+                quality += ' · ' + entry['fps']
+            quality += '\n' + human_size(entry.get('size'))
+            for j, value in enumerate((title, entry['mode'], quality, entry['date'][:16].replace('T', ' '))):
+                item = QTableWidgetItem(value)
+                item.setToolTip(value)
+                self.table.setItem(i, j, item)
+            reuse = button('Usar', lambda checked=False, e=entry: self.reuse(e), icon_name='history')
+            reuse.setEnabled(not self.busy)
+            self.table.setCellWidget(i, 4, reuse)
+        self.empty.setVisible(not shown)
+        self.table.setVisible(bool(shown))
+        self.history_count.setText(f'Exibindo {len(shown)} de {len(filtered)} registros')
+        self.more.setEnabled(len(filtered) > len(shown))
+
+    def reuse(self, entry):
         if self.busy:
-            messagebox.showinfo('Download em andamento', 'Aguarde o download terminar antes de fechar o aplicativo.')
             return
-        self.destroy()
+        self.formats.button(1 if entry['mode'] == 'MP3' else 0).setChecked(True)
+        (self.audio if entry['mode'] == 'MP3' else self.res).setCurrentText(entry['quality'])
+        if entry.get('fps') in FPS_OPTIONS:
+            self.fps.setCurrentText(entry['fps'])
+        self.change_format()
+        self.url.setText(entry['url'])
+        self.navigate(0)
+        self.nav.button(0).setChecked(True)
+        self.url.setFocus()
+
+    def clear_history(self):
+        if QMessageBox.question(self, 'Limpar histórico', 'Remover os registros? Seus arquivos não serão apagados.') == QMessageBox.StandardButton.Yes:
+            if self.store.clear_history():
+                self.reset_history()
+            else:
+                QMessageBox.warning(self, 'Histórico', 'Não foi possível limpar o histórico.')
+
+    def check_dependencies(self):
+        self.run_dependency_task(False)
+
+    def update_dependencies(self):
+        if self.busy or self.dep_busy:
+            return
+        if QMessageBox.question(self, 'Atualizar yt-dlp',
+                                'Atualizar a biblioteca no ambiente Python atual pelo pip? Nenhuma outra ferramenta será alterada.') == QMessageBox.StandardButton.Yes:
+            self.run_dependency_task(True)
+
+    def run_dependency_task(self, update):
+        if self.dep_busy or (update and self.busy):
+            return
+        self.dep_busy = True
+        self.dep_heading.setText('Atualizando yt-dlp…' if update else 'Verificando o ambiente…')
+        self.check_button.setEnabled(False)
+        self.update_button.setEnabled(False)
+        def work():
+            try:
+                self.events.put(('deps', update_ytdlp() if update else versions()))
+            except Exception as exc:
+                self.events.put(('deps_error', str(exc)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def closeEvent(self, event):
+        if self.busy or self.dep_busy:
+            QMessageBox.information(self, 'VicDownload', 'Aguarde a tarefa em andamento terminar antes de fechar.')
+            event.ignore()
+        else:
+            self.tray.hide()
+            event.accept()
+
+
+def main():
+    qt = QApplication(sys.argv)
+    qt.setApplicationName('VicDownload')
+    qt.setWindowIcon(icon('logo'))
+    qt.setStyle('Fusion')
+    qt.setFont(QFont('Inter', 10))
+    qt.setStyleSheet(STYLE.replace('CHEVRON', (ASSETS / 'chevron.svg').as_posix()).replace('CHECK', (ASSETS / 'check.svg').as_posix()))
+    window = App()
+    window.show()
+    return qt.exec()
 
 
 if __name__ == '__main__':
-    App().mainloop()
+    sys.exit(main())
