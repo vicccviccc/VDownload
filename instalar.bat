@@ -1,6 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
-title VDownload - Preparacao
+title VicDownload - Preparacao
 cd /d "%~dp0" || goto :falha
 if not exist "app.py" goto :arquivos
 if not exist "requirements.txt" goto :arquivos
@@ -13,7 +13,7 @@ if /i "%MODO%"=="--abrir" goto :abrir
 if not "%MODO%"=="" if /i not "%MODO%"=="--preparar" goto :falha
 
 echo.
-echo ==== VDownload - instalacao de dependencias ====
+echo ==== VicDownload - instalacao de dependencias ====
 echo O script usa WinGet e PyPI. Nao altera as configuracoes do antivirus.
 echo O Python e as ferramentas existentes serao reutilizados quando possivel.
 echo.
@@ -82,14 +82,14 @@ if errorlevel 1 (
 )
 
 :executar
-echo Abrindo VDownload...
+echo Abrindo VicDownload...
 "%VENV_PY%" app.py
 if errorlevel 1 goto :falha
 goto :sucesso
 
 :python_venv
 if not exist "%VENV_PY%" exit /b 1
-"%VENV_PY%" -c "import sys, tkinter, pip; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+"%VENV_PY%" -c "import sys, pip; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
 exit /b %errorlevel%
 
 :encontrar_python
@@ -115,7 +115,7 @@ call :testar_python "%~1"
 exit /b %errorlevel%
 
 :testar_python
-%* -c "import sys, tkinter, venv, ensurepip; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
+%* -c "import sys, venv, ensurepip; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
 if errorlevel 1 exit /b 1
 set PY_CMD=%*
 exit /b 0
@@ -138,7 +138,7 @@ exit /b 0
 :verificar_dependencias
 call :python_venv
 if errorlevel 1 exit /b 1
-"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp, tkinter; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
+"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp, PySide6; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
 if errorlevel 1 exit /b 1
 ffmpeg -version >nul 2>&1
 if errorlevel 1 exit /b 1

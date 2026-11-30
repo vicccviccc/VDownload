@@ -1,15 +1,17 @@
-"""Preferências e histórico locais do VDownload, sem acesso à rede."""
+"""Preferências e histórico locais do VicDownload, sem acesso à rede."""
 import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from datetime import datetime
+from collections import Counter
 
 from downloader import VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS, youtube_url
 
 MAX_HISTORY = 100
 
 
+# Mantemos o diretório da versão anterior para preservar os dados existentes.
 def data_dir():
     if os.name == 'nt':
         return Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'VDownload'
@@ -96,19 +98,57 @@ class LocalStore:
                 url = youtube_url(item['url'])
             except ValueError:
                 continue
-            entries.append({**{key: item[key] for key in keys}, 'url': url})
+            entry = {**{key: item[key] for key in keys}, 'url': url}
+            for key in ('channel', 'duration', 'filepath', 'fps'):
+                if isinstance(item.get(key), str):
+                    entry[key] = item[key]
+            if type(item.get('size')) is int and item['size'] >= 0:
+                entry['size'] = item['size']
+            entries.append(entry)
             if len(entries) >= MAX_HISTORY:
                 break
         return entries
 
-    def record(self, title, url, mode, quality, folder):
+    def record(self, title, url, mode, quality, folder, metadata=None, fps='Automático'):
         entry = {
             'title': str(title), 'url': youtube_url(url), 'mode': mode,
             'quality': quality, 'folder': str(folder),
             'date': datetime.now().astimezone().isoformat(timespec='seconds'),
         }
+        metadata = metadata or {}
+        for key in ('channel', 'duration', 'filepath'):
+            if isinstance(metadata.get(key), str):
+                entry[key] = metadata[key]
+        if type(metadata.get('size')) is int and metadata['size'] >= 0:
+            entry['size'] = metadata['size']
+        entry['fps'] = fps
         return write_json(self.directory / 'history.json',
                           [entry, *self.history()][:MAX_HISTORY])
 
     def clear_history(self):
         return write_json(self.directory / 'history.json', [])
+
+
+    def app_preferences(self):
+        raw = read_json(self.directory / 'app_preferences.json', {})
+        raw = raw if isinstance(raw, dict) else {}
+        return {'notify': raw.get('notify') is not False,
+                'open_folder': raw.get('open_folder') is True,
+                'video_quality': raw.get('video_quality') if raw.get('video_quality') in VIDEO_QUALITIES else '1080p',
+                'audio_quality': raw.get('audio_quality') if raw.get('audio_quality') in AUDIO_QUALITIES else '192 kbps'}
+
+    def save_app_preferences(self, values):
+        return write_json(self.directory / 'app_preferences.json', values)
+
+
+def filter_history(entries, query='', mode='Todos'):
+    query = query.strip().casefold()
+    return [entry for entry in entries
+            if (mode == 'Todos' or entry['mode'] == mode)
+            and (not query or query in (entry['title'] + ' ' + entry.get('channel', '')).casefold())]
+
+
+def history_stats(entries):
+    counts = Counter(entry['mode'] for entry in entries)
+    sizes = [entry['size'] for entry in entries if 'size' in entry]
+    return len(entries), sum(sizes) if sizes else (0 if not entries else None), counts.most_common(1)[0][0] if counts else '—'
