@@ -34,7 +34,6 @@ def generate(stage, output, version):
     el(package, 'MediaTemplate', EmbedCab='yes')
     el(package, 'Icon', Id='AppIcon', SourceFile=str(stage / 'VicDownload.ico'))
     el(package, 'Property', Id='ARPPRODUCTICON', Value='AppIcon')
-    el(package, 'Property', Id='ARPNOMODIFY', Value='1')
     el(package, 'Property', Id='ARPURLINFOABOUT', Value='https://github.com/vicccviccc/VDownload')
     feature = el(package, 'Feature', Id='Complete', Title='VicDownload', Level='1')
     local = el(package, 'StandardDirectory', Id='LocalAppDataFolder')
