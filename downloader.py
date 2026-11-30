@@ -138,19 +138,28 @@ def check_cancel(cancel_event):
         raise DownloadCancelled('Download cancelado.')
 
 
-def download(url, folder, mode, quality, emit, fps="Automático", cancel_event=None):
+def download(url, folder, mode, quality, emit, fps="Automático", cancel_event=None, metadata_callback=None):
     """Executa em uma thread; a interface recebe eventos por uma fila."""
     check_cancel(cancel_event)
     from yt_dlp import YoutubeDL
 
+    last_file = None
+
     def hook(data):
         check_cancel(cancel_event)
         if data.get('status') == 'downloading':
+            info = data.get('info_dict') or {}
+            audio_only = info.get('vcodec') == 'none'
+            emit('stream', 'audio' if audio_only or mode == 'MP3' else 'video')
             emit('progress', progress_data(data))
         elif data.get('status') == 'finished':
             emit('stage', 'Finalizando etapa de download…')
 
     def post_hook(data):
+        nonlocal last_file
+        candidate = (data.get('info_dict') or {}).get('filepath')
+        if candidate:
+            last_file = candidate
         if data.get('status') == 'started':
             check_cancel(cancel_event)
         if data.get('status') in ('started', 'processing'):
@@ -163,6 +172,21 @@ def download(url, folder, mode, quality, emit, fps="Automático", cancel_event=N
         info = ydl.extract_info(youtube_url(url), download=True)
         if not info:
             raise RuntimeError('O vídeo não retornou informações.')
+        if metadata_callback is not None:
+            details = video_metadata(info)
+            details.pop('thumbnail', None)
+            candidate = info.get('filepath') or last_file
+            if not candidate and hasattr(ydl, 'prepare_filename'):
+                candidate = ydl.prepare_filename(info)
+            if candidate:
+                try:
+                    path = Path(candidate).with_suffix('.' + mode.lower()).resolve()
+                    path.relative_to(Path(folder).resolve())
+                    if path.is_file():
+                        details.update(filepath=str(path), size=path.stat().st_size)
+                except (OSError, ValueError):
+                    pass
+            metadata_callback(details)
         emit('done', info.get('title') or 'Vídeo')
 
 
@@ -180,3 +204,26 @@ def friendly_error(error):
     if "timed out" in lower or "temporary failure in name resolution" in lower:
         return "Falha de conexão. Verifique sua internet e tente novamente."
     return text
+
+
+def video_metadata(info):
+    duration = valid_number(info.get('duration'))
+    seconds = int(duration) if duration is not None else None
+    duration_text = (f'{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}'
+                     if seconds is not None and seconds >= 3600 else
+                     f'{seconds // 60:02d}:{seconds % 60:02d}' if seconds is not None else '—')
+    return {'title': str(info.get('title') or 'Vídeo'),
+            'channel': str(info.get('channel') or info.get('uploader') or ''),
+            'duration': duration_text,
+            'thumbnail': str(info.get('thumbnail') or '')}
+
+
+def preview(url):
+    """Consulta metadados reais sem baixar a mídia."""
+    from yt_dlp import YoutubeDL
+    with YoutubeDL({'quiet': True, 'no_warnings': True, 'noplaylist': True,
+                    'skip_download': True, 'socket_timeout': 15, 'retries': 1}) as ydl:
+        info = ydl.extract_info(youtube_url(url), download=False)
+        if not info:
+            raise RuntimeError('O vídeo não retornou informações.')
+        return video_metadata(info)
