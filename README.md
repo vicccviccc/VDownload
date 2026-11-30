@@ -1,4 +1,4 @@
-# VicDownload 3.0
+# VicDownload 3.0.1
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
@@ -56,6 +56,12 @@ python app.py
 
 Se ocorrer HTTP 403, atualize a biblioteca com `python -m pip install -U "yt-dlp[default]"`. Use apenas conteúdo cujo download seja autorizado.
 
+## Novidades da versão 3.0.1
+
+- Área de trabalho central com largura máxima e rolagem vertical em janelas compactas. As quatro abas se adaptam à largura lógica do Qt, inclusive em monitores grandes e com escala de exibição.
+- Prévia de tamanho estável, título completo ao passar o mouse, cartões de altura natural e colunas que se reorganizam em janelas estreitas.
+- Transições de aba, interruptores, realce de botões e barra de progresso com animações leves. A opção **Reduzir animações** em Configurações desativa as transições.
+
 ## Novidades da versão 3.0
 
 - Interface PySide6 com quatro telas, paleta violeta, ícones originais do Figma e a marca VicDownload.
@@ -84,7 +90,7 @@ Use Python 3.10+, FFmpeg, FFprobe e Deno no PATH. No Ubuntu/Debian, instale tamb
 python -m unittest discover -s tests -v
 ```
 
-Os testes unitários e de interface automatizados usam dados simulados e não baixam vídeos reais. A validação em um computador físico com downloads autorizados continua recomendada.
+Os testes de geometria verificam as quatro abas em tamanhos lógicos equivalentes a HD, Full HD, QHD e 4K com escalas Qt simuladas de 100%, 125%, 150% e 200%, conforme o tamanho mínimo da janela. Os testes unitários e de interface automatizados usam dados simulados e não baixam vídeos reais. A validação em um computador físico com downloads autorizados continua recomendada.
 
 ## Estrutura do projeto
 

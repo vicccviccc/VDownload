@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QLineEdit, QPushButton,
     QComboBox, QCheckBox, QProgressBar, QStackedWidget, QHBoxLayout, QVBoxLayout,
     QGridLayout, QFileDialog, QMessageBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QSystemTrayIcon, QScrollArea, QButtonGroup, QSizePolicy,
+    QHeaderView, QAbstractItemView, QSystemTrayIcon, QScrollArea, QButtonGroup, QSizePolicy, QBoxLayout,
 )
 from downloader import (VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS,
                         youtube_url, missing_dependencies, download, preview,
@@ -22,9 +22,10 @@ from downloader import (VIDEO_QUALITIES, AUDIO_QUALITIES, FPS_OPTIONS,
 from storage import LocalStore, filter_history, history_stats
 from clipboard_watch import ClipboardWatcher
 from dependencies import versions, update_ytdlp
+from ui_components import ResponsivePage, ElidedLabel, MotionButton, SmoothProgressBar, FadeTransition, ToggleSwitch
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-VERSION = '3.0'
+VERSION = '3.0.1'
 STYLE = """
 QWidget { background: #15161c; color: #f4f2fa; font-size: 12px; }
 QLabel { background: transparent; }
@@ -41,17 +42,17 @@ QLabel#attention { color: #f0a2b1; }
 QLabel#pink { color: #e8b4ce; }
 QPushButton { color: #f4f2fa; background: #24252e; border: 1px solid #2e303b;
  border-radius: 7px; padding: 8px 12px; min-height: 24px; font-weight: 600; }
-QPushButton:hover { background: #34313f; border-color: #bea6ff; }
+QPushButton:hover { border-color: #bea6ff; }
 QPushButton:pressed { background: #292238; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus, QCheckBox:focus { border: 1px solid #bea6ff; }
 QPushButton:disabled { color: #777784; background: #20212a; border-color: #272832; }
 QPushButton#primary { color: #15161c; background: #bea6ff; border-color: #bea6ff; }
-QPushButton#primary:hover { background: #d0c0ff; }
+QPushButton#primary:hover { border-color: #d0c0ff; }
 QPushButton#primary:pressed { background: #a58ce8; }
 QPushButton#primary:disabled { background: #605477; color: #d0c7df; border-color: #605477; }
 QPushButton#nav { background: transparent; border-color: transparent; text-align: left; color: #a6a6b8; padding: 8px 12px; }
 QPushButton#nav:checked, QPushButton#segment:checked { background: #292238; color: #bea6ff; border-color: transparent; }
-QPushButton#nav:hover, QPushButton#segment:hover { background: #292238; }
+QPushButton#nav:hover, QPushButton#segment:hover { border-color: transparent; }
 QPushButton#segment { background: #14151b; border: none; color: #a6a6b8; }
 QLineEdit, QComboBox { background: #14151b; border: 1px solid #2e303b; border-radius: 7px;
  color: #f4f2fa; min-height: 36px; padding: 0 10px; }
@@ -83,11 +84,12 @@ def label(text='', size=12, bold=False, role=None, wrap=False):
         obj.setObjectName(role)
     obj.setStyleSheet(f'font-size: {size}px; font-weight: {600 if bold else 400};')
     obj.setWordWrap(wrap)
+    obj.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
     return obj
 
 
 def button(text, callback=None, role=None, icon_name=None):
-    obj = QPushButton(text)
+    obj = MotionButton(text)
     if role:
         obj.setObjectName(role)
     if icon_name:
@@ -104,6 +106,7 @@ def panel(role='card', margin=20, spacing=12):
     layout = QVBoxLayout(obj)
     layout.setContentsMargins(margin, margin, margin, margin)
     layout.setSpacing(spacing)
+    obj.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
     return obj, layout
 
 
@@ -150,10 +153,11 @@ class App(QMainWindow):
         self.setWindowTitle('VicDownload')
         self.setWindowIcon(icon('logo'))
         self.resize(1100, 760)
-        self.setMinimumSize(960, 740)
+        self.setMinimumSize(760, 480)
         self.store = store if store is not None else LocalStore()
         self.prefs = self.store.preferences()
         self.extra = self.store.app_preferences()
+        QApplication.instance().setProperty('reduceMotion', self.extra.get('reduce_motion', False))
         if self.prefs['mode'] == 'MP4':
             self.extra['video_quality'] = self.prefs['quality']
         else:
@@ -196,7 +200,9 @@ class App(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
         side, nav = panel('side', 14, 8)
+        self.sidebar = side
         side.setFixedWidth(184)
+        side.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         brand = row()
         logo = QLabel()
         logo.setPixmap(icon('logo').pixmap(30, 30))
@@ -221,14 +227,14 @@ class App(QMainWindow):
         pl.addWidget(label('✓ Processamento local', 10, True))
         pl.addWidget(label('Sem conta. Sem distrações.', 10, role='dim', wrap=True))
         nav.addWidget(privacy)
-        nav.addWidget(label('v3.0 · VicDownload', 10, role='dim'))
+        nav.addWidget(label('v' + VERSION + ' · VicDownload', 10, role='dim'))
         shell.addWidget(side)
         self.pages = QStackedWidget()
         shell.addWidget(self.pages, 1)
-        self.pages.addWidget(self.download_page())
-        self.pages.addWidget(self.history_page())
-        self.pages.addWidget(self.settings_page())
-        self.pages.addWidget(self.about_page())
+        self.page_bodies = [self.download_page(), self.history_page(), self.settings_page(), self.about_page()]
+        for body in self.page_bodies:
+            self.pages.addWidget(ResponsivePage(body))
+        self.page_transition = FadeTransition(self)
         self.nav.idClicked.connect(self.navigate)
         self.nav.button(0).setChecked(True)
         self.navigate(0)
@@ -239,7 +245,9 @@ class App(QMainWindow):
         layout = QVBoxLayout(body)
         layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(18)
-        layout.addWidget(label(title, 26, True))
+        body.setProperty('responsive', True)
+        body.adaptive_rows = []
+        layout.addWidget(label(title, 26, True, wrap=True))
         layout.addWidget(label(subtitle, 12, role='muted'))
         return body, layout
 
@@ -248,6 +256,7 @@ class App(QMainWindow):
         cols = row()
         cols.setSpacing(24)
         form, fl = panel(spacing=12)
+        self.download_form = form
         field_label = row()
         field_label.addWidget(label('LINK DO VÍDEO', 10, True, 'muted'))
         field_label.addStretch()
@@ -264,20 +273,23 @@ class App(QMainWindow):
         link.addWidget(self.paste_button)
         fl.addLayout(link)
         preview_card, pv = panel('field', 10, 6)
+        preview_card.setFixedHeight(104)
+        self.preview_card = preview_card
         pr = row()
+        pr.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.thumbnail = label('Sem prévia', 10, role='dim', wrap=True)
         self.thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumbnail.setFixedSize(122, 68)
         self.thumbnail.setStyleSheet('background:#24252e;border-radius:5px;color:#9294a5;font-size:10px;')
-        pr.addWidget(self.thumbnail)
+        pr.addWidget(self.thumbnail, 0, Qt.AlignmentFlag.AlignVCenter)
         texts = QVBoxLayout()
         texts.setSpacing(4)
         texts.addWidget(label('PRÉ-VISUALIZAÇÃO', 10, True, 'dim'))
-        self.preview_title = label('Seu próximo vídeo começa aqui', 12, True, wrap=True)
-        self.preview_detail = label('Título, canal e duração após colar o link.', 10, role='muted', wrap=True)
+        self.preview_title = ElidedLabel('Seu próximo vídeo começa aqui', 12, True)
+        self.preview_detail = ElidedLabel('Título, canal e duração após colar o link.', 10, role='muted')
         texts.addWidget(self.preview_title)
         texts.addWidget(self.preview_detail)
-        texts.addStretch()
+        texts.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         pr.addLayout(texts, 1)
         pv.addLayout(pr)
         fl.addWidget(preview_card)
@@ -292,6 +304,7 @@ class App(QMainWindow):
             fr.addWidget(b)
         self.format_text = label('Vídeo + áudio', 12, True, wrap=True)
         fr.addWidget(self.format_text, 1)
+        body.adaptive_rows.append((fr, 510))
         self.formats.idClicked.connect(self.change_format)
         fl.addLayout(fr)
         opts = row()
@@ -305,6 +318,7 @@ class App(QMainWindow):
             opts.addLayout(col, 1)
             widget.currentTextChanged.connect(self.save_options)
         fl.addLayout(opts)
+        body.adaptive_rows.append((opts, 510))
         fl.addWidget(label('Salvar em', 11, role='muted'))
         self.folder = QLineEdit(self.prefs['folder'])
         self.folder.setReadOnly(True)
@@ -313,7 +327,7 @@ class App(QMainWindow):
         self.folder_button = button('Alterar', self.choose_folder, icon_name='folder')
         dest.addWidget(self.folder_button)
         fl.addLayout(dest)
-        self.auto = QCheckBox('Baixar novos links copiados')
+        self.auto = ToggleSwitch('Baixar novos links copiados')
         self.auto.toggled.connect(self.toggle_auto)
         fl.addWidget(self.auto)
         actions = row()
@@ -325,12 +339,14 @@ class App(QMainWindow):
         actions.addWidget(self.start_button, 3)
         actions.addWidget(self.cancel_button, 1)
         fl.addLayout(actions)
-        fl.addStretch()
         cols.addWidget(form, 1)
-        right = QVBoxLayout()
+        right_widget = QWidget()
+        right_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        right = QVBoxLayout(right_widget)
+        right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(16)
         progress, progress_layout = panel(spacing=14)
-        progress.setFixedWidth(292)
+        self.activity_card = progress
         heading = row()
         heading.addWidget(label('Atividade', 13, True))
         heading.addStretch()
@@ -348,7 +364,7 @@ class App(QMainWindow):
         pct.addWidget(self.stage_label, 1)
         pct.addWidget(self.percent)
         progress_layout.addLayout(pct)
-        self.progress = QProgressBar()
+        self.progress = SmoothProgressBar()
         self.progress.setRange(0, 100)
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(5)
@@ -369,17 +385,19 @@ class App(QMainWindow):
         progress_layout.addWidget(button('Abrir pasta de destino', self.open_folder, icon_name='folder'))
         right.addWidget(progress)
         note, nl = panel('quiet', 18, 8)
+        self.download_note = note
         glyph = QLabel()
         glyph.setPixmap(icon('spark').pixmap(20, 20))
         nl.addWidget(glyph)
         nl.addWidget(label('Seu conteúdo, no seu ritmo.', 13, True, wrap=True))
         nl.addWidget(label('Salve apenas conteúdos que você tem permissão para baixar. Seus arquivos ficam no seu computador.', 11, role='muted', wrap=True))
-        nl.addStretch()
-        right.addWidget(note, 1)
-        cols.addLayout(right)
-        layout.addLayout(cols, 1)
+        right.addWidget(note)
+        cols.addWidget(right_widget)
+        body.adaptive_rows.append((cols, 800, right_widget))
+        layout.addLayout(cols)
         self.footer = label('Verificando dependências…', 10, role='dim')
         layout.addWidget(self.footer)
+        layout.addStretch()
         return body
 
     def history_page(self):
@@ -391,11 +409,14 @@ class App(QMainWindow):
             value = label('—', 23, True, 'accent')
             self.stats.append(value)
             cl.addWidget(value)
-            cl.addWidget(label(title, 11, role='muted'))
+            cl.addWidget(label(title, 11, role='muted', wrap=True))
             stats.addWidget(card, 1)
         layout.addLayout(stats)
+        body.adaptive_rows.append((stats, 530))
         table_card, tl = panel(margin=12)
+        table_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         controls = row()
+        filter_row = row()
         self.filters = QButtonGroup(self)
         self.filters.setExclusive(True)
         for index, (title, value) in enumerate((('Todos', 'Todos'), ('Vídeos', 'MP4'), ('Áudios', 'MP3'))):
@@ -403,18 +424,27 @@ class App(QMainWindow):
             b.setCheckable(True)
             self.filters.addButton(b, index)
             b.clicked.connect(lambda checked=False, m=value: self.set_history_filter(m))
-            controls.addWidget(b)
+            filter_row.addWidget(b, 1)
+        controls.addLayout(filter_row)
         self.filters.button(0).setChecked(True)
         self.search = QLineEdit()
         self.search.setPlaceholderText('Buscar título ou canal')
         self.search.textChanged.connect(lambda _: self.reset_history())
-        controls.addWidget(self.search, 1)
-        controls.addWidget(button('Limpar histórico', self.clear_history))
+        search_row = row()
+        search_row.addWidget(self.search, 1)
+        search_row.addWidget(button('Limpar histórico', self.clear_history))
+        controls.addLayout(search_row, 1)
+        body.adaptive_rows.append((controls, 750))
         tl.addLayout(controls)
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(['ARQUIVO', 'FORMATO', 'QUALIDADE', 'DATA', ''])
         self.table.verticalHeader().hide()
         self.table.setShowGrid(False)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.table.setMinimumHeight(160)
+        self.table.setMaximumHeight(520)
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.table.setIconSize(QSize(62, 36))
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -424,14 +454,16 @@ class App(QMainWindow):
         tl.addWidget(self.table, 1)
         self.empty = label('Espaço para novas descobertas. Seu histórico está vazio.', 14, True, 'muted', True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setMinimumHeight(110)
         tl.addWidget(self.empty)
-        layout.addWidget(table_card, 1)
+        layout.addWidget(table_card)
         bottom = row()
         self.history_count = label('', 11, role='dim')
         bottom.addWidget(self.history_count, 1)
         self.more = button('Ver mais arquivos', self.more_history)
         bottom.addWidget(self.more)
         layout.addLayout(bottom)
+        layout.addStretch()
         return body
 
     def settings_page(self):
@@ -465,21 +497,28 @@ class App(QMainWindow):
         left.addWidget(defaults)
         prefs, pref = panel(spacing=10)
         pref.addWidget(label('Preferências do aplicativo', 15, True))
-        self.default_auto = QCheckBox('Baixar novos links copiados')
+        self.default_auto = ToggleSwitch('Baixar novos links copiados')
         self.default_auto.toggled.connect(self.toggle_auto)
         pref.addWidget(self.default_auto)
         pref.addWidget(label('Desativado por padrão em cada sessão.', 10, role='dim'))
-        self.notify = QCheckBox('Avisar quando concluir')
+        self.notify = ToggleSwitch('Avisar quando concluir')
         self.notify.setChecked(self.extra['notify'])
         self.notify.toggled.connect(self.save_extra)
         pref.addWidget(self.notify)
-        self.open_on_done = QCheckBox('Abrir pasta ao concluir')
+        self.open_on_done = ToggleSwitch('Abrir pasta ao concluir')
         self.open_on_done.setChecked(self.extra['open_folder'])
         self.open_on_done.toggled.connect(self.save_extra)
         pref.addWidget(self.open_on_done)
-        pref.addWidget(label('Aparência                         Escuro · Violeta', 11, role='accent'))
-        pref.addStretch()
-        left.addWidget(prefs, 1)
+        self.reduce_motion = ToggleSwitch('Reduzir animações')
+        self.reduce_motion.setChecked(self.extra.get('reduce_motion', False))
+        self.reduce_motion.toggled.connect(self.save_extra)
+        pref.addWidget(self.reduce_motion)
+        appearance = row()
+        appearance.addWidget(label('Aparência', 11, role='muted'), 1)
+        appearance.addWidget(label('Escuro · Violeta', 11, role='accent'))
+        pref.addLayout(appearance)
+        left.addWidget(prefs)
+        left.setAlignment(Qt.AlignmentFlag.AlignTop)
         columns.addLayout(left, 6)
         right = QVBoxLayout()
         dep, dep_l = panel(spacing=10)
@@ -506,10 +545,13 @@ class App(QMainWindow):
         note, nl = panel('soft', 18, 8)
         nl.addWidget(label('Menos ajustes. Mais liberdade.', 13, True))
         nl.addWidget(label('FFmpeg, FFprobe e Deno: use o instalador BAT ou o gerenciador de pacotes do sistema. A atualização do yt-dlp é opcional e exige confirmação.', 11, role='muted', wrap=True))
-        right.addWidget(note, 1)
+        right.addWidget(note)
+        right.setAlignment(Qt.AlignmentFlag.AlignTop)
         columns.addLayout(right, 5)
-        layout.addLayout(columns, 1)
-        layout.addWidget(label('As alterações são salvas localmente no computador.', 10, role='dim'))
+        body.adaptive_rows.append((columns, 740))
+        layout.addLayout(columns)
+        layout.addWidget(label('As alterações são salvas localmente no computador.', 10, role='dim', wrap=True))
+        layout.addStretch()
         return body
 
     def about_page(self):
@@ -527,6 +569,7 @@ class App(QMainWindow):
         text.addWidget(label('Versão ' + VERSION, 11, role='dim'))
         brand.addLayout(text, 1)
         cl.addLayout(brand)
+        body.adaptive_rows.append((brand, 500))
         layout.addWidget(card)
         cols = row()
         for title, lines in [('Projetado para desktop', ['Python + PySide6 para a interface', 'yt-dlp para extração e download', 'FFmpeg e FFprobe para processamento']),
@@ -535,19 +578,25 @@ class App(QMainWindow):
             bl.addWidget(label(title, 15, True))
             for line in lines:
                 bl.addWidget(label('✓  ' + line, 12, role='muted', wrap=True))
-            bl.addStretch()
             cols.addWidget(box, 1)
-        layout.addLayout(cols, 1)
+        body.adaptive_rows.append((cols, 620))
+        layout.addLayout(cols)
         note, nl = panel('soft', 16, 6)
         nl.addWidget(label('Liberdade com responsabilidade.', 12, True))
         nl.addWidget(label('Baixe apenas conteúdos próprios, autorizados ou de uso permitido. Respeite os direitos autorais e os termos da plataforma.', 11, role='muted', wrap=True))
         layout.addWidget(note)
+        layout.addStretch()
         return body
 
     def navigate(self, index):
+        changed = self.pages.currentIndex() != index
+        if changed:
+            self.page_transition.stop()
         self.pages.setCurrentIndex(index)
         if index == 1:
             self.refresh_history()
+        if changed and self.isVisible():
+            self.page_transition.play(self.page_bodies[index])
 
     def mode(self):
         return 'MP4' if self.formats.checkedId() != 1 else 'MP3'
@@ -598,7 +647,12 @@ class App(QMainWindow):
         self.sync_widgets()
 
     def save_extra(self, _=None):
-        self.extra.update(notify=self.notify.isChecked(), open_folder=self.open_on_done.isChecked())
+        self.extra.update(notify=self.notify.isChecked(), open_folder=self.open_on_done.isChecked(),
+                          reduce_motion=self.reduce_motion.isChecked())
+        QApplication.instance().setProperty('reduceMotion', self.extra['reduce_motion'])
+        if self.extra['reduce_motion']:
+            self.page_transition.stop()
+            self.progress.finish_motion()
         if not self.store.save_app_preferences(self.extra):
             self.footer.setText('Não foi possível salvar as preferências.')
 
@@ -860,7 +914,7 @@ class App(QMainWindow):
                 fraction, size, speed, eta = data
                 self.progress.setRange(0, 100 if fraction is not None else 0)
                 if fraction is not None:
-                    self.progress.setValue(round(fraction * 100))
+                    self.progress.animate_to(round(fraction * 100))
                 self.percent.setText(f'{fraction*100:.0f}%' if fraction is not None else '—')
                 for widget, value in zip(self.metrics, (size, speed, eta)):
                     widget.setText(value)
@@ -925,6 +979,7 @@ class App(QMainWindow):
         filtered = filter_history(entries, self.search.text(), self.history_mode)
         shown = filtered[:self.history_limit]
         self.table.setRowCount(len(shown))
+        self.table.setFixedHeight(min(520, max(160, 42 + 62 * len(shown))))
         for i, entry in enumerate(shown):
             self.table.setRowHeight(i, 62)
             title = entry['title']
@@ -1005,6 +1060,8 @@ class App(QMainWindow):
             QMessageBox.information(self, 'VicDownload', 'Aguarde a tarefa em andamento terminar antes de fechar.')
             event.ignore()
         else:
+            self.page_transition.stop()
+            self.progress.finish_motion()
             self.tray.hide()
             event.accept()
 
