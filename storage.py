@@ -138,6 +138,7 @@ class LocalStore:
         raw = raw if isinstance(raw, dict) else {}
         return {'notify': raw.get('notify') is not False,
                 'open_folder': raw.get('open_folder') is True,
+                'reduce_motion': raw.get('reduce_motion') is True,
                 'video_quality': raw.get('video_quality') if raw.get('video_quality') in VIDEO_QUALITIES else '1080p',
                 'audio_quality': raw.get('audio_quality') if raw.get('audio_quality') in AUDIO_QUALITIES else '192 kbps'}
 
