@@ -39,13 +39,7 @@ echo O script usa WinGet e PyPI. Nao altera as configuracoes do antivirus.
 echo O Python e as ferramentas existentes serao reutilizados quando possivel.
 echo.
 
-call :executar_msi
-echo Abrindo VicDownload...
-start "" /D "%~dp0" "%VENV_DIR%\Scripts\pythonw.exe" "%~dp0app.py"
-if errorlevel 1 goto :falha
-goto :sucesso
-
-:python_venv
+call :python_venv
 if not errorlevel 1 goto :pacotes
 call :encontrar_python
 if not errorlevel 1 goto :criar_venv
@@ -116,6 +110,12 @@ echo Abrindo VicDownload...
 if errorlevel 1 goto :falha
 goto :sucesso
 
+:executar_msi
+echo Abrindo VicDownload...
+start "" /D "%~dp0" "%VENV_DIR%\Scripts\pythonw.exe" -B "%~dp0app.py"
+if errorlevel 1 goto :falha
+goto :sucesso
+
 :python_venv
 if not exist "%VENV_PY%" exit /b 1
 "%VENV_PY%" -c "import sys, pip; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
@@ -167,7 +167,7 @@ exit /b 0
 :verificar_dependencias
 call :python_venv
 if errorlevel 1 exit /b 1
-"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp, PySide6; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
+"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp; from PySide6.QtWidgets import QApplication; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
 if errorlevel 1 exit /b 1
 ffmpeg -version >nul 2>&1
 if errorlevel 1 exit /b 1
