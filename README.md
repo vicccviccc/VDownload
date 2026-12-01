@@ -1,4 +1,4 @@
-# VicDownload 3.0.1
+# VicDownload 3.0.2
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
@@ -6,6 +6,8 @@
 
 > [!WARNING]
 > **Aviso de segurança:** o instalador MSI ainda não possui assinatura digital própria. O Windows SmartScreen pode exibir avisos de reputação ou de editor desconhecido; uma detecção do Microsoft Defender é uma situação diferente e deve ser investigada. A ausência de assinatura não prova que uma detecção seja um falso positivo. Baixe somente o artefato oficial deste repositório, confira o SHA-256 do MSI com o arquivo `SHA256SUMS.txt` incluído no ZIP e faça uma verificação com o antivírus atualizado. Mantenha as proteções ativadas. Se houver bloqueio ou detecção, não execute o arquivo: informe o nome da detecção e a versão do pacote em uma issue para análise. A versão BAT continua disponível como alternativa.
+
+A versão 3.0.2 é uma revisão do empacotamento, sem mudança visual. O MSI experimental usa versões fixadas, não inclui Mutagen e gera os avisos THIRD_PARTY/, SOURCE-ACCESS.md e runtime-inventory.json. A verificação automática de links não substitui a revisão manual da distribuição; não publique o binário enquanto houver pendências.
 
 As atualizações do MSI devem utilizar um pacote mais recente; a atualização do yt-dlp pelo pip permanece disponível na versão BAT. Consulte [a documentação de distribuição](installer/DISTRIBUTION.md).
 

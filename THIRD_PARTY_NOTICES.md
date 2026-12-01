@@ -17,8 +17,6 @@ O WinGet é uma ferramenta externa do Windows e não acompanha o código-fonte d
 
 O extra `yt-dlp[default]` pode instalar outras bibliotecas Python. Como as versões não estão fixadas, a lista efetiva e suas licenças podem variar. Consulte as informações de licença das versões instaladas e seus arquivos de licença; use `.venv\Scripts\python.exe -m pip list` no Windows para identificar os pacotes presentes.
 
-Se futuramente houver distribuição de executáveis empacotados, será necessário revisar as licenças e os avisos de todos os componentes efetivamente incluídos, inclusive as obrigações relativas ao código-fonte correspondente das dependências copyleft. A licença MIT do VicDownload não substitui essas obrigações.
-
-PySide6 é obtido pelo pip como biblioteca externa e não é incorporado ao código MIT. Em futuras distribuições, preserve os avisos e cumpra as condições de licenciamento do Qt e demais dependências; a distribuição atual por código-fonte e BAT não empacota os binários.
+O MSI experimental empacota bibliotecas separadas, ao contrário da distribuição BAT. Seu perfil específico exclui Mutagen e registra os avisos, as versões, os hashes e os links de fontes de cada pacote. Consulte [DISTRIBUTION.md](installer/DISTRIBUTION.md) e os arquivos THIRD_PARTY/, runtime-inventory.json e SOURCE-ACCESS.md gerados no build. Ainda é necessária a verificação completa da correspondência das fontes, dos componentes nativos e dos termos aplicáveis antes da distribuição pública. A licença MIT do VicDownload não substitui essas obrigações.
 
 Todos os nomes e marcas de terceiros pertencem aos respectivos titulares. O VicDownload não é afiliado ao YouTube, Google ou aos projetos de dependências.
