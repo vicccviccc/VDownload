@@ -1,0 +1,70 @@
+name: Instalador MSI (teste)
+on:
+  push:
+    branches: [instalador-msi]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'installer/**'
+      - '.github/workflows/msi.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-msi:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Preparar runtime
+        run: |
+          python -m pip install -r requirements.txt
+          python installer/stage.py
+          python installer/generate_wix.py --version 3.0.1
+      - name: Gerar MSI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 4.0.6
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed' }
+          wix extension add -g WixToolset.UI.wixext/4.0.6
+          if ($LASTEXITCODE -ne 0) { throw 'WiX UI extension failed' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          wix build build-msi/package.wxs -arch x64 -ext WixToolset.UI.wixext -o dist/VicDownload-Setup.msi
+          if ($LASTEXITCODE -ne 0) { throw 'WiX build failed' }
+      - name: Testar instalacao e remocao
+        shell: pwsh
+        run: ./installer/smoke.ps1
+      - name: Calcular SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/VicDownload-Setup.msi -Algorithm SHA256).Hash.ToLower()
+          "$hash  VicDownload-Setup.msi" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+          Copy-Item build-msi/payload/runtime-inventory.json dist/
+          Copy-Item installer/DISTRIBUTION.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VicDownload-MSI-x64-teste
+          path: |
+            dist/VicDownload-Setup.msi
+            dist/SHA256SUMS.txt
+            dist/runtime-inventory.json
+            dist/DISTRIBUTION.md
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-msi
+          path: build-msi/*.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -538,7 +538,7 @@ class App(QMainWindow):
             self.dep_labels[name] = (version, status)
             dep_l.addWidget(box)
         self.check_button = button('Verificar dependências', self.check_dependencies)
-        self.update_button = button('Atualizar yt-dlp', self.update_dependencies)
+        self.update_button = button('Atualizar pelo MSI' if os.environ.get('VICDOWNLOAD_MSI') == '1' else 'Atualizar yt-dlp', self.update_dependencies)
         dep_l.addWidget(self.check_button)
         dep_l.addWidget(self.update_button)
         right.addWidget(dep)
@@ -1032,6 +1032,9 @@ class App(QMainWindow):
         self.run_dependency_task(False)
 
     def update_dependencies(self):
+        if os.environ.get('VICDOWNLOAD_MSI') == '1':
+            QMessageBox.information(self, 'Atualizar VicDownload', 'Nesta instalação, o yt-dlp é atualizado junto com o aplicativo. Instale uma versão mais recente do MSI quando estiver disponível no GitHub. Seu histórico será mantido.')
+            return
         if self.busy or self.dep_busy or self.preview_running:
             if self.preview_running:
                 QMessageBox.information(self, 'Atualizar yt-dlp', 'Aguarde a prévia terminar antes de atualizar.')
