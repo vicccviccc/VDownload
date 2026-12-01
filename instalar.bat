@@ -8,6 +8,8 @@ set "MODO=%~1"
 set "VENV_DIR=%~dp0.venv"
 set "REQ_FILE=requirements.txt"
 if /i "%MODO%"=="--msi" goto :perfil_msi
+if /i "%MODO%"=="--verificar-msi" goto :perfil_msi
+if /i "%MODO%"=="--preparar-msi" goto :perfil_msi
 if /i "%MODO%"=="--preparar-python-msi" goto :perfil_msi
 goto :perfil_pronto
 
@@ -23,6 +25,8 @@ call :atualizar_path
 if /i "%MODO%"=="--verificar" goto :verificar
 if /i "%MODO%"=="--abrir" goto :abrir
 if /i "%MODO%"=="--msi" goto :verificar_msi
+if /i "%MODO%"=="--verificar-msi" goto :verificar
+if /i "%MODO%"=="--preparar-msi" goto :preparar
 if /i "%MODO%"=="--preparar-python-msi" goto :preparar
 if not "%MODO%"=="" if /i not "%MODO%"=="--preparar" goto :falha
 goto :preparar
@@ -88,6 +92,7 @@ if errorlevel 1 goto :reabrir
 echo.
 echo Tudo pronto!
 if /i "%MODO%"=="--preparar" goto :sucesso
+if /i "%MODO%"=="--preparar-msi" goto :sucesso
 if /i "%MODO%"=="--msi" goto :executar_msi
 goto :executar
 
@@ -189,7 +194,7 @@ goto :falha
 :falha
 echo.
 echo Nao foi possivel concluir. Confira a mensagem acima.
-if /i not "%MODO%"=="--preparar" if /i not "%MODO%"=="--verificar" if /i not "%MODO%"=="--preparar-python-msi" pause
+if /i not "%MODO%"=="--preparar" if /i not "%MODO%"=="--verificar" if /i not "%MODO%"=="--preparar-python-msi" if /i not "%MODO%"=="--preparar-msi" if /i not "%MODO%"=="--verificar-msi" pause
 exit /b 1
 
 :sucesso

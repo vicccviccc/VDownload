@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,11 +28,18 @@ def main():
     pix = QIcon(str(STAGE / 'assets' / 'logo.svg')).pixmap(256, 256)
     if pix.isNull() or not pix.save(str(STAGE / 'VicDownload.ico'), 'ICO'):
         raise RuntimeError('Não foi possível gerar o ícone.')
+    # Compila apenas o launcher próprio com .NET Framework do Windows, sem redistribuir o runtime.
+    compiler = Path(os.environ['WINDIR']) / 'Microsoft.NET' / 'Framework64' / 'v4.0.30319' / 'csc.exe'
+    subprocess.run([str(compiler), '/nologo', '/target:winexe', '/optimize+', '/codepage:65001',
+                    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+                    '/win32icon:' + str(STAGE / 'VicDownload.ico'),
+                    '/out:' + str(STAGE / 'VicDownload.exe'),
+                    str(ROOT / 'installer' / 'Launcher.cs')], check=True)
     files = []
     allowed = {'.py', '.bat', '.txt', '.md', '.svg', '.ico', '.png', '.jpg', '.jpeg', '.json'}
     for path in sorted(STAGE.rglob('*')):
         if path.is_file():
-            if path.name != 'LICENSE' and path.suffix.lower() not in allowed:
+            if path.name not in ('LICENSE', 'VicDownload.exe') and path.suffix.lower() not in allowed:
                 raise RuntimeError(f'Arquivo inesperado no MSI: {path}')
             files.append({'path': path.relative_to(STAGE).as_posix(),
                           'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})

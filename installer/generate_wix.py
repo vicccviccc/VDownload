@@ -59,17 +59,19 @@ def generate(stage, output, version):
                 el(comp, 'File', Id=token('F', rel), Source=str(path), Name=path.name)
     menu = el(package, 'StandardDirectory', Id='ProgramMenuFolder')
     comp = el(menu, 'Component', Id='StartMenuShortcut', Guid=guid('shortcut-start'))
-    el(comp, 'Shortcut', Id='AppStart', Name='VicDownload', Description='VicDownload',
-       Target='[#'+token('F','instalar.bat')+']', Arguments='--msi',
+    shortcut = el(comp, 'Shortcut', Id='AppStart', Name='VicDownload', Description='VicDownload',
+       Target='[#'+token('F','VicDownload.exe')+']',
        WorkingDirectory='INSTALLFOLDER', Icon='AppIcon')
+    el(shortcut, 'ShortcutProperty', Key='System.AppUserModel.ID', Value='VicDownload.Desktop')
     el(comp, 'RegistryValue', Root='HKCU', Key=r'Software\VicDownload\Installer',
        Name='StartMenu', Value='1', Type='integer', KeyPath='yes')
     el(feature, 'ComponentRef', Id='StartMenuShortcut')
     desktop = el(package, 'StandardDirectory', Id='DesktopFolder')
     comp = el(desktop, 'Component', Id='DesktopShortcut', Guid=guid('shortcut-desktop'))
-    el(comp, 'Shortcut', Id='AppDesktop', Name='VicDownload', Description='VicDownload',
-       Target='[#'+token('F','instalar.bat')+']', Arguments='--msi',
+    shortcut = el(comp, 'Shortcut', Id='AppDesktop', Name='VicDownload', Description='VicDownload',
+       Target='[#'+token('F','VicDownload.exe')+']',
        WorkingDirectory='INSTALLFOLDER', Icon='AppIcon')
+    el(shortcut, 'ShortcutProperty', Key='System.AppUserModel.ID', Value='VicDownload.Desktop')
     el(comp, 'RegistryValue', Root='HKCU', Key=r'Software\VicDownload\Installer',
        Name='Desktop', Value='1', Type='integer', KeyPath='yes')
     el(feature, 'ComponentRef', Id='DesktopShortcut')

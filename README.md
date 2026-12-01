@@ -1,4 +1,4 @@
-# VicDownload 3.0.3
+# VicDownload 3.0.4
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
@@ -7,7 +7,7 @@
 > [!WARNING]
 > O MSI não possui assinatura digital própria. Mantenha as proteções do Windows ativadas, verifique o SHA-256 e não execute um arquivo com detecção de malware.
 
-A versão 3.0.3 instala apenas os arquivos do VicDownload e cria atalhos. Na primeira abertura, prepara automaticamente Python, bibliotecas, FFmpeg e Deno pelos canais oficiais quando necessário; requer internet e WinGet (App Installer). Não exige instalação manual de Python quando WinGet está disponível. Se o runtime Visual C++ exigido pelo Qt estiver ausente, instale-o pelo [site oficial da Microsoft](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Nas próximas aberturas, reutiliza o ambiente local. Não inclui runtimes ou bibliotecas de terceiros no MSI.
+A versão 3.0.4 instala apenas os arquivos do VicDownload e cria atalhos. Na primeira abertura, prepara automaticamente Python, bibliotecas, FFmpeg e Deno pelos canais oficiais quando necessário; requer internet e WinGet (App Installer). Não exige instalação manual de Python quando WinGet está disponível. Se o runtime Visual C++ exigido pelo Qt estiver ausente, instale-o pelo [site oficial da Microsoft](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). O atalho inicia o launcher gráfico próprio, com ícone do VicDownload e preparação em segundo plano, sem terminal. Nas próximas aberturas, reutiliza o ambiente local. Não inclui runtimes ou bibliotecas de terceiros no MSI.
 
 Consulte [a documentação de distribuição](installer/DISTRIBUTION.md) e confira o SHA-256 junto ao pacote de teste. A versão BAT continua disponível.
 
