@@ -1,7 +1,7 @@
 name: Instalador MSI (teste)
 on:
   push:
-    branches: [instalador-msi, revisao-licencas-msi]
+    branches: [msi-dependencias-externas]
   pull_request:
     branches: [main]
     paths:
@@ -29,16 +29,14 @@ jobs:
         run: |
           python -m pip install -r installer/requirements-msi.txt
           python installer/stage.py
-          python installer/generate_wix.py --version 3.0.2
+          python installer/generate_wix.py --version 3.0.3
       - name: Gerar MSI
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 4.0.6
           if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed' }
-          wix extension add -g WixToolset.UI.wixext/4.0.6
-          if ($LASTEXITCODE -ne 0) { throw 'WiX UI extension failed' }
           New-Item -ItemType Directory -Force dist | Out-Null
-          wix build build-msi/package.wxs -arch x64 -ext WixToolset.UI.wixext -o dist/VicDownload-Setup.msi
+          wix build build-msi/package.wxs -arch x64 -o dist/VicDownload-Setup.msi
           if ($LASTEXITCODE -ne 0) { throw 'WiX build failed' }
       - name: Testar instalacao e remocao
         shell: pwsh
@@ -49,20 +47,20 @@ jobs:
           $hash = (Get-FileHash dist/VicDownload-Setup.msi -Algorithm SHA256).Hash.ToLower()
           "$hash  VicDownload-Setup.msi" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
           Get-Content dist/SHA256SUMS.txt
-          Copy-Item build-msi/payload/runtime-inventory.json dist/
+          Copy-Item build-msi/payload/package-inventory.json dist/
           Copy-Item installer/DISTRIBUTION.md dist/
-          Copy-Item build-msi/payload/SOURCE-ACCESS.md dist/
-          Copy-Item build-msi/payload/THIRD_PARTY dist/THIRD_PARTY -Recurse
+          Copy-Item LICENSE dist/
+          Copy-Item THIRD_PARTY_NOTICES.md dist/
       - uses: actions/upload-artifact@v4
         with:
           name: VicDownload-MSI-x64-teste
           path: |
             dist/VicDownload-Setup.msi
             dist/SHA256SUMS.txt
-            dist/runtime-inventory.json
+            dist/package-inventory.json
             dist/DISTRIBUTION.md
-            dist/SOURCE-ACCESS.md
-            dist/THIRD_PARTY/**
+            dist/LICENSE
+            dist/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4

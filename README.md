@@ -1,15 +1,15 @@
-# VicDownload 3.0.2
+# VicDownload 3.0.3
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
 ## Instalador MSI experimental (Windows x64)
 
 > [!WARNING]
-> **Aviso de segurança:** o instalador MSI ainda não possui assinatura digital própria. O Windows SmartScreen pode exibir avisos de reputação ou de editor desconhecido; uma detecção do Microsoft Defender é uma situação diferente e deve ser investigada. A ausência de assinatura não prova que uma detecção seja um falso positivo. Baixe somente o artefato oficial deste repositório, confira o SHA-256 do MSI com o arquivo `SHA256SUMS.txt` incluído no ZIP e faça uma verificação com o antivírus atualizado. Mantenha as proteções ativadas. Se houver bloqueio ou detecção, não execute o arquivo: informe o nome da detecção e a versão do pacote em uma issue para análise. A versão BAT continua disponível como alternativa.
+> O MSI não possui assinatura digital própria. Mantenha as proteções do Windows ativadas, verifique o SHA-256 e não execute um arquivo com detecção de malware.
 
-A versão 3.0.2 é uma revisão do empacotamento, sem mudança visual. O MSI experimental usa versões fixadas, não inclui Mutagen e gera os avisos THIRD_PARTY/, SOURCE-ACCESS.md e runtime-inventory.json. A verificação automática de links não substitui a revisão manual da distribuição; não publique o binário enquanto houver pendências.
+A versão 3.0.3 instala apenas os arquivos do VicDownload e cria atalhos. Na primeira abertura, prepara automaticamente Python, bibliotecas, FFmpeg e Deno pelos canais oficiais quando necessário; requer internet e WinGet (App Installer). Não exige instalação manual de Python quando WinGet está disponível. Se o runtime Visual C++ exigido pelo Qt estiver ausente, instale-o pelo [site oficial da Microsoft](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Nas próximas aberturas, reutiliza o ambiente local. Não inclui runtimes ou bibliotecas de terceiros no MSI.
 
-As atualizações do MSI devem utilizar um pacote mais recente; a atualização do yt-dlp pelo pip permanece disponível na versão BAT. Consulte [a documentação de distribuição](installer/DISTRIBUTION.md).
+Consulte [a documentação de distribuição](installer/DISTRIBUTION.md) e confira o SHA-256 junto ao pacote de teste. A versão BAT continua disponível.
 
 ## Instalação automática no Windows (BAT)
 

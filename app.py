@@ -25,7 +25,7 @@ from dependencies import versions, update_ytdlp
 from ui_components import ResponsivePage, ElidedLabel, MotionButton, SmoothProgressBar, FadeTransition, ToggleSwitch
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-VERSION = '3.0.2'
+VERSION = '3.0.3'
 STYLE = """
 QWidget { background: #15161c; color: #f4f2fa; font-size: 12px; }
 QLabel { background: transparent; }
