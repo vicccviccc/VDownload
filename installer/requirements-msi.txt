@@ -1,0 +1,14 @@
+# Dependencias do MSI 3.0.2, fixadas para auditoria do pacote Windows x64.
+# Sem o extra default do yt-dlp: Mutagen nao e usado pelo VicDownload.
+PySide6-Essentials==6.12.1
+shiboken6==6.12.1
+yt-dlp==2026.11.23
+yt-dlp-ejs==0.8.0
+brotli==1.2.1
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+pycryptodomex==3.24.2
+requests==2.34.2
+urllib3==2.8.0
+websockets==17.4

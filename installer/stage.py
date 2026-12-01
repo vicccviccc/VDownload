@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import json
 from pathlib import Path
-from importlib.metadata import distributions
+from audit_runtime import make_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE = ROOT / 'build-msi' / 'payload'
@@ -29,8 +29,16 @@ def main():
                     ignore=shutil.ignore_patterns('site-packages', '__pycache__', 'test', 'tests',
                                                   'idlelib', 'tkinter', 'turtledemo', 'ensurepip', '*.pyc'))
     target = RUNTIME / 'Lib' / 'site-packages'
-    subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-compile',
-                    '--target', str(target), '-r', str(ROOT / 'requirements.txt')], check=True)
+    lock = ROOT / 'installer' / 'requirements-msi.txt'
+    wheelhouse = ROOT / 'build-msi' / 'wheels'
+    if wheelhouse.exists():
+        shutil.rmtree(wheelhouse)
+    wheelhouse.mkdir()
+    subprocess.run([sys.executable, '-m', 'pip', 'download', '--only-binary=:all:', '--no-deps',
+                    '--dest', str(wheelhouse), '-r', str(lock)], check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-index', '--no-deps', '--no-compile',
+                    '--find-links', str(wheelhouse), '--target', str(target), '-r', str(lock)], check=True)
+    shutil.copy2(lock, STAGE / 'requirements-msi.txt')
     # Não usa Python global, PYTHONPATH, registro Python ou pacotes do usuário.
     (RUNTIME / f'python{sys.version_info.major}{sys.version_info.minor}._pth').write_text(
         '.\nDLLs\nLib\nLib/site-packages\n..\nimport site\n', encoding='ascii')
@@ -40,10 +48,7 @@ def main():
     shutil.copytree(ROOT / 'assets', STAGE / 'assets')
     shutil.copy2(ROOT / 'installer' / 'launcher.pyw', STAGE / 'launch.pyw')
     shutil.copy2(ROOT / 'installer' / 'DISTRIBUTION.md', STAGE / 'DISTRIBUTION.md')
-    inventory = sorted(({'name': d.metadata['Name'], 'version': d.version}
-                        for d in distributions(path=[str(target)])), key=lambda d: d['name'].lower())
-    (STAGE / 'runtime-inventory.json').write_text(json.dumps(
-        {'python': sys.version, 'packages': inventory}, indent=2), encoding='utf-8')
+    make_inventory(STAGE, target, wheelhouse)
     # Ícone original do Figma convertido em ICO com o Qt já instalado no ambiente de build.
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
     from PySide6.QtWidgets import QApplication
