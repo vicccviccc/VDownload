@@ -4,14 +4,39 @@ title VicDownload - Preparacao
 cd /d "%~dp0" || goto :falha
 if not exist "app.py" goto :arquivos
 if not exist "requirements.txt" goto :arquivos
-set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 set "MODO=%~1"
+set "VENV_DIR=%~dp0.venv"
+set "REQ_FILE=requirements.txt"
+if /i "%MODO%"=="--msi" goto :perfil_msi
+if /i "%MODO%"=="--verificar-msi" goto :perfil_msi
+if /i "%MODO%"=="--preparar-msi" goto :perfil_msi
+if /i "%MODO%"=="--preparar-python-msi" goto :perfil_msi
+goto :perfil_pronto
+
+:perfil_msi
+set "VICDOWNLOAD_MSI=1"
+set "VENV_DIR=%LOCALAPPDATA%\VDownload\msi-venv"
+set "REQ_FILE=requirements-msi.txt"
+
+:perfil_pronto
+set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 call :atualizar_path
 
 if /i "%MODO%"=="--verificar" goto :verificar
 if /i "%MODO%"=="--abrir" goto :abrir
+if /i "%MODO%"=="--msi" goto :verificar_msi
+if /i "%MODO%"=="--verificar-msi" goto :verificar
+if /i "%MODO%"=="--preparar-msi" goto :preparar
+if /i "%MODO%"=="--preparar-python-msi" goto :preparar
 if not "%MODO%"=="" if /i not "%MODO%"=="--preparar" goto :falha
+goto :preparar
 
+:verificar_msi
+call :verificar_dependencias
+if errorlevel 1 goto :preparar
+goto :executar_msi
+
+:preparar
 echo.
 echo ==== VicDownload - instalacao de dependencias ====
 echo O script usa WinGet e PyPI. Nao altera as configuracoes do antivirus.
@@ -31,15 +56,16 @@ if errorlevel 1 goto :reabrir
 
 :criar_venv
 echo Criando ambiente virtual local...
-%PY_CMD% -m venv ".venv"
+%PY_CMD% -m venv "%VENV_DIR%"
 if errorlevel 1 goto :falha
 call :python_venv
 if errorlevel 1 goto :falha
 
 :pacotes
 echo [2/4] Instalando ou atualizando bibliotecas Python...
-"%VENV_PY%" -m pip install --upgrade -r requirements.txt
+"%VENV_PY%" -m pip install --upgrade -r "%REQ_FILE%"
 if errorlevel 1 goto :falha
+if /i "%MODO%"=="--preparar-python-msi" goto :sucesso
 
 echo [3/4] Verificando FFmpeg e FFprobe...
 ffmpeg -version >nul 2>&1
@@ -66,6 +92,8 @@ if errorlevel 1 goto :reabrir
 echo.
 echo Tudo pronto!
 if /i "%MODO%"=="--preparar" goto :sucesso
+if /i "%MODO%"=="--preparar-msi" goto :sucesso
+if /i "%MODO%"=="--msi" goto :executar_msi
 goto :executar
 
 :verificar
@@ -84,6 +112,12 @@ if errorlevel 1 (
 :executar
 echo Abrindo VicDownload...
 "%VENV_PY%" app.py
+if errorlevel 1 goto :falha
+goto :sucesso
+
+:executar_msi
+echo Abrindo VicDownload...
+start "" /D "%~dp0" "%VENV_DIR%\Scripts\pythonw.exe" -B "%~dp0app.py"
 if errorlevel 1 goto :falha
 goto :sucesso
 
@@ -138,7 +172,7 @@ exit /b 0
 :verificar_dependencias
 call :python_venv
 if errorlevel 1 exit /b 1
-"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp, PySide6; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
+"%VENV_PY%" -c "from downloader import missing_dependencies; import yt_dlp; from PySide6.QtWidgets import QApplication; missing = missing_dependencies(); print('\n'.join(missing)); raise SystemExit(bool(missing))"
 if errorlevel 1 exit /b 1
 ffmpeg -version >nul 2>&1
 if errorlevel 1 exit /b 1
@@ -160,7 +194,7 @@ goto :falha
 :falha
 echo.
 echo Nao foi possivel concluir. Confira a mensagem acima.
-if /i not "%MODO%"=="--preparar" if /i not "%MODO%"=="--verificar" pause
+if /i not "%MODO%"=="--preparar" if /i not "%MODO%"=="--verificar" if /i not "%MODO%"=="--preparar-python-msi" if /i not "%MODO%"=="--preparar-msi" if /i not "%MODO%"=="--verificar-msi" pause
 exit /b 1
 
 :sucesso

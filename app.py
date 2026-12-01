@@ -25,7 +25,7 @@ from dependencies import versions, update_ytdlp
 from ui_components import ResponsivePage, ElidedLabel, MotionButton, SmoothProgressBar, FadeTransition, ToggleSwitch
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-VERSION = '3.0.2'
+VERSION = '3.0.4'
 STYLE = """
 QWidget { background: #15161c; color: #f4f2fa; font-size: 12px; }
 QLabel { background: transparent; }
@@ -74,6 +74,10 @@ QScrollBar::handle:vertical { background: #44434f; border-radius: 4px; min-heigh
 
 
 def icon(name):
+    if name == 'logo':
+        installed = ASSETS.parent / 'VicDownload.ico'
+        if installed.is_file():
+            return QIcon(str(installed))
     return QIcon(str(ASSETS / (name + '.svg')))
 
 
@@ -1082,7 +1086,14 @@ def configure_application(qt):
     qt.setStyleSheet(STYLE.replace('CHEVRON', (ASSETS / 'chevron.svg').as_posix()).replace('CHECK', (ASSETS / 'check.svg').as_posix()))
 
 
+def set_windows_app_id():
+    if sys.platform == 'win32':
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('VicDownload.Desktop')
+
+
 def main():
+    set_windows_app_id()
     qt = QApplication(sys.argv)
     configure_application(qt)
     window = App()

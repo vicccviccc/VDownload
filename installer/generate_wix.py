@@ -7,9 +7,7 @@ import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
 NS = 'http://wixtoolset.org/schemas/v4/wxs'
-UI = 'http://wixtoolset.org/schemas/v4/wxs/ui'
 ET.register_namespace('', NS)
-ET.register_namespace('ui', UI)
 UPGRADE = '0b1f62ac-9b37-46d0-b674-27a52f05cd76'
 
 
@@ -61,22 +59,22 @@ def generate(stage, output, version):
                 el(comp, 'File', Id=token('F', rel), Source=str(path), Name=path.name)
     menu = el(package, 'StandardDirectory', Id='ProgramMenuFolder')
     comp = el(menu, 'Component', Id='StartMenuShortcut', Guid=guid('shortcut-start'))
-    el(comp, 'Shortcut', Id='AppStart', Name='VicDownload', Description='VicDownload',
-       Target='[#'+token('F','runtime/pythonw.exe')+']', Arguments='-B "[INSTALLFOLDER]launch.pyw"',
+    shortcut = el(comp, 'Shortcut', Id='AppStart', Name='VicDownload', Description='VicDownload',
+       Target='[#'+token('F','VicDownload.exe')+']',
        WorkingDirectory='INSTALLFOLDER', Icon='AppIcon')
+    el(shortcut, 'ShortcutProperty', Key='System.AppUserModel.ID', Value='VicDownload.Desktop')
     el(comp, 'RegistryValue', Root='HKCU', Key=r'Software\VicDownload\Installer',
        Name='StartMenu', Value='1', Type='integer', KeyPath='yes')
     el(feature, 'ComponentRef', Id='StartMenuShortcut')
     desktop = el(package, 'StandardDirectory', Id='DesktopFolder')
     comp = el(desktop, 'Component', Id='DesktopShortcut', Guid=guid('shortcut-desktop'))
-    el(comp, 'Shortcut', Id='AppDesktop', Name='VicDownload', Description='VicDownload',
-       Target='[#'+token('F','runtime/pythonw.exe')+']', Arguments='-B "[INSTALLFOLDER]launch.pyw"',
+    shortcut = el(comp, 'Shortcut', Id='AppDesktop', Name='VicDownload', Description='VicDownload',
+       Target='[#'+token('F','VicDownload.exe')+']',
        WorkingDirectory='INSTALLFOLDER', Icon='AppIcon')
+    el(shortcut, 'ShortcutProperty', Key='System.AppUserModel.ID', Value='VicDownload.Desktop')
     el(comp, 'RegistryValue', Root='HKCU', Key=r'Software\VicDownload\Installer',
        Name='Desktop', Value='1', Type='integer', KeyPath='yes')
     el(feature, 'ComponentRef', Id='DesktopShortcut')
-    ET.SubElement(package, '{'+UI+'}WixUI', {'Id':'WixUI_Minimal'})
-    el(package, 'WixVariable', Id='WixUILicenseRtf', Value=str(output.parent / 'license.rtf'))
     ET.indent(root, space='  ')
     ET.ElementTree(root).write(output, encoding='utf-8', xml_declaration=True)
 
@@ -86,7 +84,4 @@ if __name__ == '__main__':
     parser.add_argument('--version', required=True)
     args = parser.parse_args()
     build = ROOT / 'build-msi'
-    license_text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
-    escaped = license_text.replace('\\','\\\\').replace('{','\\{').replace('}','\\}').replace('\n','\\par\n')
-    (build / 'license.rtf').write_text(r'{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\fs20 ' + escaped + '}', encoding='ascii', errors='replace')
     generate(build / 'payload', build / 'package.wxs', args.version)
