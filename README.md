@@ -1,4 +1,8 @@
-# VicDownload 3.0.4
+<p align="center">
+  <img src="assets/logo.svg" alt="VicDownload" width="180">
+</p>
+
+<h1 align="center">VicDownload 3.0.4</h1>
 
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-b2acd0)](LICENSE)
 
